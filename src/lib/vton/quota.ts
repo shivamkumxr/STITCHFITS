@@ -33,10 +33,15 @@ export interface DailyVtonQuotaSnapshot {
 
 let cachedRedis: Redis | null | undefined;
 
+function cleanEnv(value?: string): string | undefined {
+  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
+  return cleaned || undefined;
+}
+
 function getRedisClient(): Redis | null {
   if (cachedRedis !== undefined) return cachedRedis;
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
   if (!url || !token || url.includes("placeholder") || token.includes("placeholder")) {
     cachedRedis = null;
     return null;

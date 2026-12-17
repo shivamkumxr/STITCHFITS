@@ -62,8 +62,10 @@ Strict communication rules:
 export async function runFashionAgent(
   input: RunFashionAgentInput
 ): Promise<RunFashionAgentOutput> {
-  const configuredModel = process.env.NEXT_PUBLIC_GROQ_MODEL || "llama-3.3-70b-versatile";
-  const apiKey = process.env.GROQ_API_KEY?.trim();
+  const configuredModel = (process.env.NEXT_PUBLIC_GROQ_MODEL || "openai/gpt-oss-120b")
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  const apiKey = process.env.GROQ_API_KEY?.trim().replace(/^["']|["']$/g, "");
 
   // Route deterministic intents and conversational follow-ups cleanly before LLM
   const deterministic = await handleDeterministicIntent({

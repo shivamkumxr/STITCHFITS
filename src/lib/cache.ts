@@ -12,9 +12,14 @@ export const CACHE_TTLS = {
   RECOMMENDATIONS_SECONDS: 180,
 } as const;
 
+function cleanEnv(value?: string): string | undefined {
+  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
+  return cleaned || undefined;
+}
+
 export function getRedisClient(): Redis | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 
   if (
     !url ||

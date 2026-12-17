@@ -20,10 +20,14 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 
 export const MAX_IMAGE_FILE_BYTES = 10 * 1024 * 1024; // 10MB
 
+function cleanEnv(value?: string): string {
+  return (value?.trim() || "").replace(/^["']|["']$/g, "").trim();
+}
+
 export function isCloudinaryConfigured(): boolean {
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  const cloudName = cleanEnv(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
+  const apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
+  const apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
   return Boolean(
     cloudName &&
       apiKey &&
@@ -40,9 +44,9 @@ function configureCloudinary() {
   }
 
   cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!.trim(),
-    api_key: process.env.CLOUDINARY_API_KEY!.trim(),
-    api_secret: process.env.CLOUDINARY_API_SECRET!.trim(),
+    cloud_name: cleanEnv(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME),
+    api_key: cleanEnv(process.env.CLOUDINARY_API_KEY),
+    api_secret: cleanEnv(process.env.CLOUDINARY_API_SECRET),
     secure: true,
   });
 

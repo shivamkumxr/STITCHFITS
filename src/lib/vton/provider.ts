@@ -61,16 +61,19 @@ export interface VtonPollResult {
   errorMessage?: string;
 }
 
+function cleanEnv(value?: string): string {
+  return (value?.trim() || "").replace(/^["']|["']$/g, "").trim();
+}
+
 export function getVtonProviderConfig(): {
   configured: boolean;
   provider: VtonProviderType;
   apiUrl: string;
   apiKey: string;
 } {
-  const apiUrl = process.env.VTON_API_URL?.trim() || "";
-  const apiKey =
-    process.env.HF_TOKEN?.trim() || process.env.VTON_API_KEY?.trim() || "";
-  const rawProvider = (process.env.VTON_PROVIDER?.trim() || "").toLowerCase();
+  const apiUrl = cleanEnv(process.env.VTON_API_URL);
+  const apiKey = cleanEnv(process.env.HF_TOKEN) || cleanEnv(process.env.VTON_API_KEY);
+  const rawProvider = cleanEnv(process.env.VTON_PROVIDER).toLowerCase();
 
   let provider: VtonProviderType = "custom";
   if (

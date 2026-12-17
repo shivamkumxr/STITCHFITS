@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
             .join("\n")}`
         : "";
 
-    const apiKey = process.env.GROQ_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY?.trim().replace(/^["']|["']$/g, "");
     if (!apiKey || apiKey.startsWith("gsk_placeholder")) {
       const fallbackReply =
         matchedProducts.length > 0
@@ -163,14 +163,14 @@ export async function POST(req: NextRequest) {
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     let reply = "How else can I help with your wardrobe today?";
-    let model = process.env.NEXT_PUBLIC_GROQ_MODEL || "llama-3.3-70b-versatile";
+    let model = process.env.NEXT_PUBLIC_GROQ_MODEL || "openai/gpt-oss-120b";
     try {
       const { completion, modelUsed } = await createGroqCompletionWithFallback(
         groq,
         {
           messages: formattedMessages,
           temperature: 0.3,
-          max_tokens: 350,
+          max_tokens: 800,
         },
         controller.signal
       );

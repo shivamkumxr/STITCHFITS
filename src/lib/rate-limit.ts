@@ -26,9 +26,14 @@ function isProductionEnv(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
+function cleanEnv(value?: string): string | undefined {
+  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
+  return cleaned || undefined;
+}
+
 function getRateLimiter(actionKey: string): Ratelimit | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 
   if (
     !url ||
