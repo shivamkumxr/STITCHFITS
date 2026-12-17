@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #FAFAF8;
+  --color-canvas-card: #FFFFFF;
+  --color-canvas-muted: #F4F2EE;
+  --color-ink-primary: #141414;
+  --color-ink-secondary: #736D66;
+  --color-ink-muted: #9E9891;
+  --color-line-subtle: #E8E4DD;
+  --color-line-strong: #141414;
+  --color-accent-primary: #444C3D;
+  --color-accent-hover: #373D31;
+  --color-accent-contrast: #FFFFFF;
+  --color-surface-dark: #141414;
+  --color-surface-footer: #0D0D0D;
+
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: var(--font-fraunces), "Fraunces", Georgia, serif;
+}
+
+:root {
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  background-color: #FAFAF8;
+  color: #141414;
+}
+
+body {
+  overflow-x: clip;
+}
+
+/* Site-wide responsive container — replaces max-w-7xl */
+.site-container {
+  width: 100%;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+@media (min-width: 640px) {
+  .site-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .site-container {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
+@media (min-width: 1440px) {
+  .site-container {
+    padding-left: 4rem;
+    padding-right: 4rem;
+  }
+}
+@media (min-width: 1920px) {
+  .site-container {
+    padding-left: 6rem;
+    padding-right: 6rem;
+  }
+}
+
+/* Accessible focus styling using subtle muted accent ring */
+*:focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 2px;
+}
+
+/* Custom scrollbar for subtle minimal look */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D5D0C7;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A8A298;
+}
+
+/* ─── Hero entrance animations ───────────────────────────────────── */
+@keyframes hero-fade-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hero-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes scroll-bounce {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(5px); }
+}
+
+.hero-animate-headline {
+  animation: hero-fade-up 500ms ease-out both;
+  animation-delay: 80ms;
+}
+
+.hero-animate-body {
+  animation: hero-fade-up 500ms ease-out both;
+  animation-delay: 230ms;
+}
+
+.hero-animate-badges {
+  animation: hero-fade-in 500ms ease-out both;
+  animation-delay: 440ms;
+}
+
+.hero-scroll-bounce {
+  animation: scroll-bounce 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-animate-headline,
+  .hero-animate-body,
+  .hero-animate-badges {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .hero-scroll-bounce {
+    animation: none;
+  }
+}
+
+/* Hide default scrollbar on filter strips */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ─── Trending grid fade on category switch ───────────────────────── */
+@keyframes grid-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.trending-grid-fade {
+  animation: grid-fade-in 250ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .trending-grid-fade { animation: none; }
+}
+
+/* ─── Card image hover scale (motion rules: scale 1.03, 500ms) ─────── */
+.card-img-hover {
+  transition: transform 500ms ease;
+}
+.card-img-hover:hover {
+  transform: scale(1.03);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-img-hover:hover { transform: none; }
+}

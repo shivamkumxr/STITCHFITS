@@ -1,0 +1,885 @@
+\documentclass[12pt,a4paper]{article}
+
+% ============================================================================
+% PACKAGES (Compatible with both Overleaf pdfLaTeX and Tectonic/XeLaTeX)
+% ============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[a4paper, top=1in, bottom=1in, left=1in, right=1in]{geometry}
+\usepackage{setspace}
+\setstretch{1.35}
+
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{amsmath, amssymb}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, fit}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do-\do\_\do.}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\sourcefiles}[1]{{\raggedright\small\noindent\textbf{Source Files:} #1\par\vspace{3pt}}}
+
+\graphicspath{{./}}
+
+% Consistent typography & page-break hygiene
+\widowpenalty=10000
+\clubpenalty=10000
+\emergencystretch=1.5em
+\setlength{\parskip}{4pt}
+
+% ============================================================================
+% COLOR PALETTE (Consistent Academic Palette Matching Reference PDF)
+% ============================================================================
+\definecolor{tblHeader}{HTML}{2B2523}
+\definecolor{diagBlue}{HTML}{1E40AF}
+\definecolor{diagGreen}{HTML}{166534}
+\definecolor{diagPurple}{HTML}{6B21A8}
+\definecolor{diagSlate}{HTML}{1F2937}
+\definecolor{diagAmber}{HTML}{92400E}
+\definecolor{diagBg}{HTML}{F8FAFC}
+\definecolor{diagTint}{HTML}{F1F5F9}
+
+% ============================================================================
+% PAGE STYLE (Consistent Centered Page Number at Bottom, Matching Reference)
+% ============================================================================
+\pagestyle{plain}
+
+% ============================================================================
+% HEADINGS & SINGLE-LINE TABLE OF CONTENTS
+% ============================================================================
+\titleformat{\section}
+  {\normalfont\Large\bfseries}
+  {Chapter \thesection: }{0pt}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries}
+  {\thesubsection\hspace{0.6em}}{0pt}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsubsection\hspace{0.6em}}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+
+% Single-line TOC formatting
+\renewcommand{\cftsecpresnum}{Chapter }
+\renewcommand{\cftsecaftersnum}{:}
+\setlength{\cftsecnumwidth}{6.0em}
+\setlength{\cftsubsecindent}{2.0em}
+\setlength{\cftsubsecnumwidth}{2.8em}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsecfont}{\normalfont\bfseries}
+\renewcommand{\cftsecpagefont}{\normalfont\bfseries}
+\renewcommand{\cftsubsecfont}{\normalfont}
+\renewcommand{\cftsubsecpagefont}{\normalfont}
+\setlength{\cftbeforesecskip}{2.5pt}
+\setlength{\cftbeforesubsecskip}{1.0pt}
+
+% Captions: clean descriptive figure captions (no "Fig. N"), numbered Table N above
+\captionsetup[table]{
+  labelsep=space,
+  font={small,bf},
+  labelfont={small,bf},
+  justification=centering,
+  position=top,
+  skip=6pt
+}
+\captionsetup[figure]{
+  font={small,bf},
+  justification=centering,
+  position=bottom,
+  skip=6pt
+}
+\renewcommand{\arraystretch}{1.3}
+
+
+% ============================================================================
+% DOCUMENT START
+% ============================================================================
+\begin{document}
+
+% ----------------------------------------------------------------------------
+% TITLE PAGE (Recreated Matching Reference Layout, No Logo, Full Text Name)
+% ----------------------------------------------------------------------------
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2pt, color=black]
+    ($(current page.north west)+(0.45in,-0.45in)$)
+    rectangle
+    ($(current page.south east)+(-0.45in,0.45in)$);
+\end{tikzpicture}
+
+\centering
+\vspace*{0.7cm}
+{\Large \textbf{STITCHFITS: AI-POWERED FASHION DISCOVERY,}}\\[0.2cm]
+{\Large \textbf{PERSONAL STYLING AND VIRTUAL TRY-ON PLATFORM}}\\[0.9cm]
+
+{\normalsize A Project Dissertation Submitted in partial fulfillment for the award of}\\[0.2cm]
+{\normalsize Degree of Bachelor of Technology}\\[0.2cm]
+{\normalsize In}\\[0.2cm]
+{\normalsize Computer Science \& Information Technology}\\[0.75cm]
+
+\includegraphics[height=2.8cm]{mjpru_logo.png}\\[0.75cm]
+
+{\normalsize \textit{\textbf{Submitted By}}}\\[0.3cm]
+{\normalsize \textbf{Shivam Kumar (240089020076)}}\\[0.16cm]
+{\normalsize \textbf{Kamesh Kumar Singh (240089020061)}}\\[0.16cm]
+{\normalsize \textbf{Adarsh Kumar Pandey (240089020042)}}\\[0.95cm]
+
+{\normalsize \textbf{Under Supervision of}}\\[0.25cm]
+{\normalsize \textbf{Dr.\ Bhagvant Ram Ambedkar}}\\[0.95cm]
+
+\vfill
+{\normalsize \textbf{Department of Computer Science \& Information Technology}}\\[0.2cm]
+{\normalsize Faculty of Engineering \& Technology}\\[0.2cm]
+{\normalsize Mahatma Jyotiba Phule Rohilkhand University, Bareilly, Uttar Pradesh}\\[0.8cm]
+
+{\large \textbf{2026}}
+\vspace*{0.35cm}
+\end{titlepage}
+
+% ----------------------------------------------------------------------------
+% FRONT MATTER (Roman Numerals i, ii, iii, iv)
+% ----------------------------------------------------------------------------
+\pagenumbering{roman}
+\pagestyle{plain}
+
+% Page i: Candidate's Declaration + Certificate from Supervisor
+\vspace*{0.4cm}
+\begin{center}
+  {\large \textbf{Candidate's Declaration}}
+\end{center}
+\vspace{0.25cm}
+\noindent We hereby declare that the project dissertation titled \textbf{``STITCHFITS: AI-POWERED FASHION DISCOVERY, PERSONAL STYLING AND VIRTUAL TRY-ON PLATFORM''} is prepared by us based on direct engineering implementation, source-code inspection, and live system verification in the Department of Computer Science \& Information Technology, Faculty of Engineering \& Technology, Mahatma Jyotiba Phule Rohilkhand University, Bareilly, Uttar Pradesh, and we have not submitted it anywhere else for the award of any other degree or diploma.
+
+\vspace{0.8cm}
+\noindent
+\begin{tabularx}{\textwidth}{@{}X r@{}}
+\textbf{Date:} & \textbf{Shivam Kumar (240089020076)} \\
+               & \textbf{Kamesh Kumar Singh (240089020061)} \\
+               & \textbf{Adarsh Kumar Pandey (240089020042)} \\
+\end{tabularx}
+
+\vspace{2.4cm}
+\begin{center}
+  {\large \textbf{Certificate from Supervisor}}
+\end{center}
+\vspace{0.25cm}
+\noindent I certify that the above statement made by the candidates \textbf{Shivam Kumar (240089020076)}, \textbf{Kamesh Kumar Singh (240089020061)}, and \textbf{Adarsh Kumar Pandey (240089020042)} is true to the best of my knowledge.
+
+\vspace{0.9cm}
+\noindent
+\begin{tabularx}{\textwidth}{@{}X r@{}}
+\textbf{Date:} & \textbf{Dr.\ Bhagvant Ram Ambedkar} \\
+               & Department of Computer Science \& Information Technology \\
+               & Mahatma Jyotiba Phule Rohilkhand University, Bareilly \\
+\end{tabularx}
+\newpage
+
+% Page ii: Acknowledgement
+\vspace*{0.3cm}
+\begin{center}
+  {\large \textbf{Acknowledgement}}
+\end{center}
+\vspace{0.35cm}
+\noindent We express our profound gratitude to our project supervisor, \textbf{Dr.\ Bhagvant Ram Ambedkar}, Department of Computer Science \& Information Technology, Faculty of Engineering \& Technology, Mahatma Jyotiba Phule Rohilkhand University, Bareilly, Uttar Pradesh, for his continuous guidance, rigorous critiques, and encouragement throughout the development and preparation of this project dissertation.
+
+\vspace{0.25cm}
+\noindent We also extend our sincere appreciation to the Head of the Department and faculty members of the Department of Computer Science \& Information Technology for providing an intellectually stimulating environment and necessary institutional facilities.
+
+\vspace{0.25cm}
+\noindent Finally, we thank our families and peers for their steady support and motivation throughout this endeavor.
+
+\vspace{1.3cm}
+\begin{flushright}
+\textbf{Shivam Kumar (240089020076)}\\[0.12cm]
+\textbf{Kamesh Kumar Singh (240089020061)}\\[0.12cm]
+\textbf{Adarsh Kumar Pandey (240089020042)}\\[0.2cm]
+Department of Computer Science \& Information Technology
+\end{flushright}
+\newpage
+
+% Page iii: Abstract
+\vspace*{0.3cm}
+\begin{center}
+  {\large \textbf{Abstract}}
+\end{center}
+\vspace{0.35cm}
+\noindent Online apparel shopping across India has grown rapidly through multi-brand marketplaces, yet consumers continue to experience decision fatigue due to fragmented catalogues, limited personalized outfit coordination, and visual fit uncertainty prior to purchase. Conventional fashion portals emphasize single-item keyword search and static model photography, offering minimal structured guidance on colour harmony, occasion suitability, or budget-constrained outfit assembly.
+
+\vspace{0.25cm}
+\noindent This dissertation presents \textbf{STITCHFITS}, an AI-powered fashion discovery, personal styling, and virtual try-on platform designed for both men and women. Built with \textbf{Next.js 15} (App Router), \textbf{React 19}, \textbf{TypeScript}, and \textbf{Tailwind CSS} on the frontend, and backed by \textbf{Supabase} (PostgreSQL, Authentication, Storage, and Row-Level Security), \textbf{Upstash Redis} rate limiting, and \textbf{Groq LLM inference} (\texttt{llama-3.3-70b-versatile}), STITCHFITS unifies curated apparel browsing with external affiliate partner redirection across Ajio, Myntra, Amazon, and Flipkart.
+
+\vspace{0.25cm}
+\noindent The styling engine employs a hallucination-safe hybrid pipeline: quiz preferences (occasion, budget, gender, style preference, and size) are filtered deterministically, grouped via a static colour-compatibility rule table, and ranked by Groq with strict \textbf{Zod} schema validation against known candidate identifiers. Complementing this workflow, a client-side behavioural tracker scores products and curated looks from \texttt{localStorage} engagement history, while a conversational support assistant (with Web Speech API voice support) addresses sizing and platform queries. For virtual garment previewing, STITCHFITS implements image validation, daily quota enforcement via database triggers, Supabase Storage uploads, and \texttt{try\_on\_jobs} queuing.
+
+\vspace{0.25cm}
+\noindent Direct inspection of the repository and live desktop execution confirms that authentication, role-based middleware, discovery, hybrid styling, conversational support, and try-on job queuing are operational, whereas real garment-transfer image synthesis (currently simulated by returning the uploaded portrait), persistent admin database writes, LangGraph orchestration, and Razorpay billing remain simulated or planned future work.
+
+\vspace{0.35cm}
+\noindent\textbf{Keywords:} Fashion Technology, Personal Styling, Large Language Models, Hybrid Recommendation System, Virtual Try-On, Next.js, Supabase, Groq API, Affiliate Commerce.
+\newpage
+
+% Page iv: Table of Contents (Single Page)
+\renewcommand{\contentsname}{\hfill\large\textbf{Table of Contents}\hfill}
+\setcounter{tocdepth}{2}
+\tableofcontents
+\newpage
+
+% ----------------------------------------------------------------------------
+% BODY CHAPTERS (Arabic Numerals 1, 2, 3...; Natural Flowing Pagination)
+% ----------------------------------------------------------------------------
+\pagenumbering{arabic}
+\pagestyle{plain}
+
+% ============================================================================
+% CHAPTER 1: INTRODUCTION
+% ============================================================================
+\section[Introduction]{Introduction}
+
+\subsection[Overview]{Overview}
+Online fashion commerce in India spans large multi-brand marketplaces such as Ajio, Myntra, Amazon Fashion, and Flipkart alongside numerous direct-to-consumer (D2C) labels. Although consumers can access extensive digital inventories, selecting cohesive, occasion-appropriate outfits within a target budget remains time-consuming. \textbf{STITCHFITS} (\textit{``Style that knows you.''}) is a full-stack web platform built with Next.js 15 \cite{nextjs}, React 19 \cite{react}, TypeScript \cite{typescript}, Tailwind CSS \cite{tailwind}, Supabase \cite{supabase}, and Groq LLM inference \cite{groq} to unify multi-brand discovery, deterministic and LLM-ranked outfit styling, conversational assistance, and a virtual try-on queuing workflow backed by affiliate commerce links.
+
+\subsection[Background and Motivation]{Background and Motivation}
+Apparel shoppers frequently encounter three friction points across existing online stores:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Intent-to-Search Mismatch:} Shoppers think in terms of occasions, fabrics, and budgets (for example, a breathable linen office shirt under INR 2,500), whereas standard portals rely primarily on literal keyword matching and isolated faceted filters.
+  \item \textbf{Isolated Single-Item Browsing:} Existing platforms optimize for individual SKU purchases rather than complete, colour-coordinated ensembles pairing tops, bottoms, outerwear, and accessories.
+  \item \textbf{Fit Uncertainty and Unconstrained AI:} Studio model photographs do not indicate how a garment drapes on an individual user, while unconstrained generative chatbots frequently invent unavailable products, prices, or links.
+\end{itemize}
+
+\subsection[Problem Statement and Objectives]{Problem Statement and Objectives}
+There is a need for an integrated fashion discovery system that combines structured multi-brand browsing, hallucination-safe AI outfit recommendations grounded in real inventory, conversational guidance, and a quota-managed photo upload workflow. The primary objectives of STITCHFITS are:
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item To design a responsive web application supporting men's, women's, and unisex fashion discovery across individual items and curated multi-piece outfits.
+  \item To enforce secure user authentication and role-based access control (RBAC) through Supabase Authentication, PostgreSQL profiles, and Next.js middleware.
+  \item To implement a deterministic-plus-LLM AI Stylist that validates every recommended product identifier against real candidate records using Zod schemas \cite{zod}.
+  \item To provide a quota-controlled Virtual Try-On upload, validation, cloud storage, and job-queuing pipeline ready for asynchronous inference integration.
+  \item To integrate external affiliate partner redirection across Ajio, Myntra, Amazon, and Flipkart with sanitized URL handling.
+\end{enumerate}
+
+\subsection[Scope Classification]{Scope Classification}
+Table 1 outlines the verified scope currently implemented in the repository alongside features designated as future scope, separating production-ready endpoints from UI simulations and unimplemented backlog items.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{STITCHFITS verified implemented scope versus proposed future extensions}
+\begin{tabularx}{\textwidth}{|>{\bfseries\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{5.9cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Area} & \color{white}\textbf{Implemented in Current Codebase} & \color{white}\textbf{Planned / Future Scope} \\
+\hline
+Discovery and Catalog & Homepage, Men's/Women's/Unisex filters, faceted search (\texttt{/search}), Product Detail Pages, and Curated Looks (\texttt{/looks}) backed by 25 sample SKUs and Supabase query fallback. & Full PostgreSQL product seeding, persistent \texttt{product\_events} telemetry, and semantic vector search. \\
+\hline
+Authentication and RBAC & Email/password and Google OAuth, SSR cookie refresh, \texttt{profiles} trigger, and middleware protection on \texttt{/account}, \texttt{/try-on}, and \texttt{/admin/*}. & Database-persisted user style preferences and Razorpay subscription billing webhooks. \\
+\hline
+AI Workflows & Hybrid AI Stylist (\texttt{/api/stylist}), Support Assistant (\texttt{/api/assistant}), backend NL parser (\texttt{/api/ai-search}), and admin tag generator (\texttt{/api/admin/tags}). & Stateful multi-step agent orchestration with persistent server-side conversation memory. \\
+\hline
+Virtual Try-On & JPG/PNG/WEBP validation ($\le$10 MB), daily usage checks (\texttt{vton\_usage}), Supabase Storage upload, and \texttt{try\_on\_jobs} queuing with simulated UI output. & Asynchronous background inference worker executing real garment-transfer synthesis. \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% CHAPTER 2: REQUIREMENT ANALYSIS & TECHNOLOGY STACK
+% ============================================================================
+\section[Requirement Analysis and Technology Stack]{Requirement Analysis and Technology Stack}
+
+\subsection[Functional and Non-Functional Requirements]{Functional and Non-Functional Requirements}
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{User Authentication (FR-1):} Support registration (\texttt{/signup}), email/password and Google OAuth login (\texttt{/login}, \texttt{/auth/callback}), automatic profile creation, and admin role verification.
+  \item \textbf{Fashion Discovery (FR-2):} Support browsing curated looks, category/gender/occasion/price filtering (\texttt{GET /api/search}), and viewing multi-platform affiliate purchase options.
+  \item \textbf{AI Assistance (FR-3):} Support 5-parameter outfit quiz ranking (\texttt{POST /api/stylist}), conversational Q\&A with optional browser voice I/O (\texttt{POST /api/assistant}), structured query parsing (\texttt{POST /api/ai-search}), and admin tag generation (\texttt{POST /api/admin/tags}).
+  \item \textbf{Virtual Try-On Pipeline (FR-4):} Validate uploaded portraits, enforce daily credits (5 Free / 100 Pro), upload to Supabase Storage, and queue jobs in \texttt{try\_on\_jobs}.
+  \item \textbf{Security and Resilience (NFR):} Enforce PostgreSQL Row-Level Security (RLS), server-only secrets, Zod input validation, bounded LLM timeouts (8--10 s), URL sanitization \cite{owasp}, and deterministic fallbacks.
+\end{itemize}
+
+\subsection[Verified Technology Stack]{Verified Technology Stack}
+All dependency versions in Table 2 were verified directly against \texttt{package.json}, \texttt{tsconfig.json}, and \texttt{src/}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\caption{Verified technology stack audit from \texttt{package.json} and \texttt{src/}}
+\begin{tabularx}{\textwidth}{|>{\bfseries\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{4.7cm}|>{\raggedright\arraybackslash}p{1.6cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Layer} & \color{white}\textbf{Technology (Version)} & \color{white}\textbf{Status} & \color{white}\textbf{Verified Usage in Codebase} \\
+\hline
+Framework & Next.js (\texttt{15.5.28}), React (\texttt{19.0.0}), TypeScript (\texttt{5.7.3}) & Active & App Router pages, API Route Handlers, Server Actions, Edge/Node Middleware, strict typing. \\
+\hline
+Styling & Tailwind CSS (\texttt{4.0.9}), \texttt{lucide-react} (\texttt{0.475.0}) & Active & Custom theme tokens in \texttt{globals.css} and responsive layout grids. \\
+\hline
+Database \& Auth & Supabase\newline(\texttt{@supabase/supabase-js 2.49.1},\newline\texttt{@supabase/ssr 0.5.2}) & Active & PostgreSQL 8-table schema, RLS, Auth cookies, and \texttt{try-on-images} Storage bucket. \\
+\hline
+AI \& Validation & \texttt{groq-sdk} (\texttt{0.15.0}),\newline\texttt{llama-3.3-70b-versatile},\newline\texttt{zod} (\texttt{3.24.2}) & Active & Structured JSON stylist ranking, support chat, NL parsing, admin tagging, env/API validation. \\
+\hline
+Rate Limiting & \texttt{@upstash/ratelimit} (\texttt{2.2.0}),\newline\texttt{@upstash/redis} (\texttt{1.39.0}) & Partial & 15 req/60 s IP sliding window \cite{upstash}; runs in dev bypass mode locally because Redis env keys are empty. \\
+\hline
+Cart / Billing & \texttt{zustand} (\texttt{5.0.3}) \cite{zustand}, \texttt{razorpay} (\texttt{2.9.5}) & Unused & Cart store exists unmounted; Razorpay keys are placeholders with no payment routes. \\
+\hline
+Test / Lint & Vitest, ESLint & Missing & Test suites and configs exist in \texttt{tests/} and \texttt{eslint.config.mjs}, but binaries are not installed in \texttt{package.json}. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection[Environment and Hardware Requirements]{Environment and Hardware Requirements}
+Audit of \texttt{.env.local} (without revealing secrets) confirms that Supabase, Groq, and Cloudinary variables are populated (Cloudinary is not imported anywhere in \texttt{src/}), Razorpay keys hold placeholder strings, and Upstash Redis variables are empty. Because LLM inference and database storage run in managed cloud services, development and serverless deployment require only a standard 64-bit workstation (8--16 GB RAM) and Node.js 20+/22+. Self-hosting an asynchronous image synthesis model in future work would require a dedicated GPU accelerator ($\ge$16--24 GB VRAM).
+
+% ============================================================================
+% CHAPTER 3: SYSTEM ARCHITECTURE & DATA FLOW (Redesigned Card Diagrams)
+% ============================================================================
+\section[System Architecture and Security]{System Architecture and Security}
+
+\subsection[Layered Architecture]{Layered Architecture}
+STITCHFITS separates responsibilities across five layers: (1) Next.js App Router UI components and client \texttt{localStorage} engagement tracking; (2) request middleware (\texttt{src/middleware.ts}) for session refresh and role checks; (3) stateless API routes combining Zod validation, Upstash rate limiting, and deterministic domain rules; (4) Supabase Cloud (Auth, PostgreSQL, Storage) and Groq Cloud; and (5) sanitized external affiliate links. The layered system architecture is illustrated below.
+
+\begin{figure}[H]
+\centering
+\begin{singlespace}
+\begin{tikzpicture}[every node/.style={font=\footnotesize, inner sep=5pt}]
+  % Outer frame
+  \draw[rounded corners=6pt, draw=gray!50, fill=diagTint, line width=0.8pt] (-7.6, 5.2) rectangle (7.6, -5.2);
+  \node[font=\small\bfseries, text=diagSlate] at (0, 4.8) {STITCHFITS End-to-End Layered System Architecture};
+
+  % Row 1: Client Layer & Affiliate Partners (wide clean gutter for outbound label)
+  \node[draw=diagSlate, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=8.2cm, minimum height=1.35cm, align=center] (client) at (-2.9, 3.65) {%
+    \textbf{\textcolor{diagSlate}{1. Presentation \& Client Layer (Desktop \texttt{1440 x 1000})}}\\[2pt]
+    \scriptsize Next.js 15 App Router UI \textbullet\ SupportAssistantWidget \textbullet\ \texttt{localStorage} Tracker%
+  };
+  \node[draw=diagAmber, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=3.9cm, minimum height=1.35cm, align=center] (partners) at (5.2, 3.65) {%
+    \textbf{\textcolor{diagAmber}{External Retailers}}\\[2pt]
+    \scriptsize Ajio \textbullet\ Myntra \textbullet\ Amazon \textbullet\ Flipkart\\[-1pt]
+    \scriptsize (\texttt{rel="sponsored"})%
+  };
+
+  % Row 2: Middleware Layer
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=14.0cm, minimum height=1.1cm, align=center] (mw) at (0, 1.8) {%
+    \textbf{\textcolor{diagBlue}{2. Request Guard \& SSR Middleware (\texttt{src/middleware.ts})}}\\[2pt]
+    \scriptsize Supabase SSR Cookie Refresh \textbullet\ Protected Routes (\texttt{/account}, \texttt{/try-on}) \textbullet\ Admin RBAC (\texttt{/admin/*}, \texttt{/api/admin/*})%
+  };
+
+  % Row 3: API & Deterministic Core
+  \node[draw=diagGreen, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=14.0cm, minimum height=1.35cm, align=center] (api) at (0, 0.0) {%
+    \textbf{\textcolor{diagGreen}{3. Application API Routes \& Deterministic Rules}}\\[2pt]
+    \scriptsize \texttt{GET /api/search} \textbullet\ \texttt{POST /api/stylist} (\texttt{color-rules.ts}) \textbullet\ \texttt{POST /api/assistant}\\
+    \scriptsize \texttt{POST /api/ai-search} \textbullet\ \texttt{POST /api/try-on} \textbullet\ \texttt{POST /api/admin/tags} \textbullet\ Zod Validation%
+  };
+
+  % Row 4: Cloud Data & AI Services
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.6cm, minimum height=1.55cm, align=center] (supa) at (-3.7, -2.05) {%
+    \textbf{\textcolor{diagBlue}{4a. Supabase Cloud}}\\[2pt]
+    \scriptsize Supabase Auth (Email \& Google OAuth)\\
+    \scriptsize PostgreSQL (8 Tables, RLS, Triggers, RPCs)\\
+    \scriptsize Storage Bucket (\texttt{try-on-images})%
+  };
+  \node[draw=diagPurple, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.6cm, minimum height=1.55cm, align=center] (groq) at (3.7, -2.05) {%
+    \textbf{\textcolor{diagPurple}{4b. Groq Cloud \& Upstash Redis}}\\[2pt]
+    \scriptsize Groq API (\texttt{llama-3.3-70b-versatile})\\
+    \scriptsize Upstash Sliding-Window Rate Limiter\\
+    \scriptsize (15 req / 60 s per IP; dev bypass locally)%
+  };
+
+  % Row 5: Future Scope
+  \node[draw=diagAmber, dashed, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.6cm, minimum height=1.0cm, align=center] (fvton) at (-3.7, -4.15) {%
+    \textbf{\textcolor{diagAmber}{Future Scope: Async VTON Worker}}\\[1pt]
+    \scriptsize Consumes \texttt{queued} rows in \texttt{try\_on\_jobs}%
+  };
+  \node[draw=diagPurple, dashed, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.6cm, minimum height=1.0cm, align=center] (fagent) at (3.7, -4.15) {%
+    \textbf{\textcolor{diagPurple}{Future Scope: Multi-Step Agent}}\\[1pt]
+    \scriptsize Stateful tool calling \& persistent chat memory%
+  };
+
+  % Clean Orthogonal Connectors Anchored Strictly to Node Boundaries
+  \draw[-{Stealth}, thick, diagSlate] (client.east) -- node[above, font=\scriptsize]{outbound} (partners.west);
+  \draw[-{Stealth}, thick, diagSlate] (client.south) -- (client.south |- mw.north);
+  \draw[-{Stealth}, thick, diagBlue] (mw.south) -- (api.north);
+  \draw[-{Stealth}, thick, diagGreen] (api.south -| supa.north) -- (supa.north);
+  \draw[-{Stealth}, thick, diagGreen] (api.south -| groq.north) -- (groq.north);
+  \draw[-{Stealth}, dashed, thick, diagAmber] (supa.south) -- (fvton.north);
+  \draw[-{Stealth}, dashed, thick, diagPurple] (groq.south) -- (fagent.north);
+\end{tikzpicture}
+\end{singlespace}
+\caption*{STITCHFITS layered system architecture separating implemented modules from future extensions}
+\end{figure}
+
+\subsection[Data Flow Across Core Processes]{Data Flow Across Core Processes}
+The Level 1 Data Flow Diagram below traces user inputs across the five primary functional processes into Supabase PostgreSQL, Supabase Storage, and Groq Cloud without crossing connectors.
+
+\begin{figure}[H]
+\centering
+\begin{singlespace}
+\begin{tikzpicture}[every node/.style={font=\scriptsize, inner sep=5pt}]
+  \draw[rounded corners=6pt, draw=gray!50, fill=diagTint, line width=0.8pt] (-7.6, 3.8) rectangle (7.6, -3.5);
+  \node[font=\small\bfseries, text=diagSlate] at (0, 3.4) {Level 1 Data Flow Diagram --- Core Processes \& Data Stores};
+
+  % External Entity Top
+  \node[draw=diagSlate, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.4cm, minimum height=0.7cm, align=center] (usr) at (0, 2.5) {%
+    \textbf{End User / Admin (Browser)}%
+  };
+
+  % 5 Processes spaced evenly across 15cm
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=2.55cm, minimum height=1.1cm, align=center] (p1) at (-5.8, 0.5) {\textbf{\textcolor{diagBlue}{1.0 Auth}}\\[2pt]Login, Signup\\\& RBAC Guard};
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=2.55cm, minimum height=1.1cm, align=center] (p2) at (-2.9, 0.5) {\textbf{\textcolor{diagBlue}{2.0 Discovery}}\\[2pt]Search, Looks\\\& PDP};
+  \node[draw=diagGreen, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=2.55cm, minimum height=1.1cm, align=center] (p3) at (0.0, 0.5) {\textbf{\textcolor{diagGreen}{3.0 AI Stylist}}\\[2pt]Quiz, Rules\\\& Groq Rank};
+  \node[draw=diagPurple, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=2.55cm, minimum height=1.1cm, align=center] (p4) at (2.9, 0.5) {\textbf{\textcolor{diagPurple}{4.0 Assistant}}\\[2pt]Chat Widget\\\& Voice I/O};
+  \node[draw=diagAmber, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=2.55cm, minimum height=1.1cm, align=center] (p5) at (5.8, 0.5) {\textbf{\textcolor{diagAmber}{5.0 VTON}}\\[2pt]Upload, Quota\\\& Job Queue};
+
+  % Data Stores Bottom (aligned directly under related processes)
+  \node[draw=diagSlate, fill=white, line width=0.9pt, minimum width=5.6cm, minimum height=0.85cm, align=center] (d2) at (-4.35, -2.1) {\textbf{D1: Supabase PostgreSQL}\\(\texttt{profiles}, \texttt{products}, \texttt{try\_on\_jobs}, \texttt{vton\_usage})};
+  \node[draw=diagPurple, fill=white, line width=0.9pt, minimum width=3.8cm, minimum height=0.85cm, align=center] (ext) at (1.45, -2.1) {\textbf{External: Groq API}\\(\texttt{llama-3.3-70b-versatile})};
+  \node[draw=diagAmber, fill=white, line width=0.9pt, minimum width=3.2cm, minimum height=0.85cm, align=center] (d3) at (5.8, -2.1) {\textbf{D2: Storage}\\(\texttt{try-on-images})};
+
+  % Clean Bus from User to Processes
+  \draw[thick, diagSlate] (usr.south) -- (0, 1.55);
+  \draw[thick, diagSlate] (-5.8, 1.55) -- (5.8, 1.55);
+  \draw[-{Stealth}, thick, diagSlate] (-5.8, 1.55) -- (p1.north);
+  \draw[-{Stealth}, thick, diagSlate] (-2.9, 1.55) -- (p2.north);
+  \draw[-{Stealth}, thick, diagSlate] (0.0, 1.55) -- (p3.north);
+  \draw[-{Stealth}, thick, diagSlate] (2.9, 1.55) -- (p4.north);
+  \draw[-{Stealth}, thick, diagSlate] (5.8, 1.55) -- (p5.north);
+
+  % Clean non-crossing Data Store arrows
+  \draw[-{Stealth}, thick, diagBlue] (p1.south) -- (-5.8, -1.67);
+  \draw[-{Stealth}, thick, diagBlue] (p2.south) -- (-2.9, -1.67);
+  \draw[-{Stealth}, thick, diagGreen] (-0.5, -0.05) -- (-0.5, -1.1) -- (-2.0, -1.1) -- (-2.0, -1.67);
+  \draw[-{Stealth}, thick, diagPurple] (0.5, -0.05) -- (0.5, -1.67);
+  \draw[-{Stealth}, thick, diagPurple] (2.9, -0.05) -- (2.9, -1.1) -- (2.3, -1.1) -- (2.3, -1.67);
+  \draw[-{Stealth}, thick, diagAmber] (p5.south) -- (d3.north);
+  \draw[-{Stealth}, thick, diagAmber] (5.1, -0.05) -- (5.1, -1.35) -- (-1.6, -1.35) -- (-1.6, -1.67);
+\end{tikzpicture}
+\end{singlespace}
+\caption*{Level 1 Data Flow Diagram showing major functional processes, databases, and external APIs}
+\end{figure}
+
+\subsection[Security Controls]{Security Controls}
+Security controls verified in the codebase include PostgreSQL Row-Level Security across all 8 tables, dual-layer admin authorization (\texttt{middleware.ts} and \texttt{/api/admin/tags/route.ts}), server-only environment validation (\texttt{src/instrumentation.ts}), external URL protocol checks (\texttt{getSafeExternalUrl}), open-redirect filtering (\texttt{getSafeRedirectUrl}) \cite{owasp}, binary upload MIME/size enforcement ($\le$10 MB, SVG blocked), and fail-closed production rate limiting via Upstash Redis (HTTP \texttt{503} when misconfigured in production) \cite{upstash}.
+
+% ============================================================================
+% CHAPTER 4: DATABASE DESIGN
+% ============================================================================
+\section[Database Design]{Database Design}
+
+\subsection[Entity-Relationship Model]{Entity-Relationship Model}
+The database schema is specified in \texttt{supabase/migrations/20260904\_stitchfits\_init.sql} using PostgreSQL extensions \texttt{pg\_trgm} and \texttt{pgcrypto} \cite{postgres}. All product prices are stored as integer paise (1 INR = 100 paise) to avoid floating-point inaccuracies. The Entity-Relationship diagram below organizes all verified tables cleanly within page margins.
+
+\begin{figure}[H]
+\centering
+\begin{singlespace}
+\begin{tikzpicture}[every node/.style={font=\scriptsize, inner sep=5pt}]
+  \draw[rounded corners=6pt, draw=gray!50, fill=diagTint, line width=0.8pt] (-7.6, 4.4) rectangle (7.6, -4.1);
+  \node[font=\small\bfseries, text=diagSlate] at (0, 4.0) {PostgreSQL Entity-Relationship Schema (\texttt{20260904\_stitchfits\_init.sql})};
+
+  % Column 1 (Left): Billing & Auth
+  \node[draw=diagBlue, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=3.9cm, minimum height=1.15cm, align=center] (au) at (-5.1, 2.5) {\textbf{\textcolor{diagBlue}{auth.users}}\\id (UUID PK), email,\\raw\_user\_meta\_data};
+  \node[draw=diagAmber, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=3.9cm, minimum height=1.15cm, align=center] (ord) at (-5.1, 0.0) {\textbf{\textcolor{diagAmber}{public.orders}}\\id (PK), user\_id (FK),\\razorpay\_order\_id, amount};
+  \node[draw=diagAmber, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=3.9cm, minimum height=1.15cm, align=center] (pay) at (-5.1, -2.5) {\textbf{\textcolor{diagAmber}{public.payments}}\\id (PK), user\_id (FK),\\razorpay\_payment\_id, raw\_event};
+
+  % Column 2 (Center): Profiles, Try-On Jobs, Products
+  \node[draw=diagSlate, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.2cm, minimum height=1.15cm, align=center] (pr) at (0.0, 2.5) {\textbf{\textcolor{diagSlate}{public.profiles}}\\id (PK/FK), role, tier,\\subscription\_status};
+  \node[draw=diagSlate, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.2cm, minimum height=1.15cm, align=center] (tj) at (0.0, 0.0) {\textbf{\textcolor{diagSlate}{public.try\_on\_jobs}}\\id (PK), user\_id, product\_id,\\status, priority, image\_urls};
+  \node[draw=diagGreen, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.2cm, minimum height=1.35cm, align=center] (pd) at (0.0, -2.5) {\textbf{\textcolor{diagGreen}{public.products}}\\id (PK), title, price (paise),\\colors[], sizes[], tags[],\\search\_vector (GIN)};
+
+  % Column 3 (Right): Usage, Events, Cache
+  \node[draw=diagSlate, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.1cm, minimum height=1.15cm, align=center] (vu) at (5.1, 0.0) {\textbf{\textcolor{diagSlate}{public.vton\_usage}}\\id (PK), user\_id (FK),\\job\_id (FK), created\_at};
+  \node[draw=diagSlate, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.1cm, minimum height=1.15cm, align=center] (pe) at (5.1, -2.5) {\textbf{\textcolor{diagSlate}{public.product\_events}}\\id (PK), user\_id, product\_id,\\event\_type, created\_at};
+  \node[draw=gray!70, fill=white, rounded corners=3pt, line width=0.9pt, minimum width=4.1cm, minimum height=1.15cm, align=center] (rc) at (5.1, 2.5) {\textbf{recommendation\_cache}\\id (PK), cache\_key,\\payload (jsonb), expires\_at};
+
+  % Clean Non-Crossing Relationships
+  \draw[-{Stealth}, thick, diagBlue] (au.east) -- node[above, font=\tiny]{1:1 trigger} (pr.west);
+  \draw[-{Stealth}, thick, diagAmber] (au.south) -- node[left, font=\tiny]{1:N} (ord.north);
+  \draw[-{Stealth}, thick, diagAmber] (-7.05, 2.35) -- (-7.32, 2.35) -- (-7.32, -2.5) -- (-7.05, -2.5);
+  \draw[-{Stealth}, thick, diagSlate] (-3.15, 2.1) -- (-2.1, 0.45);
+  \draw[-{Stealth}, thick, diagSlate] (tj.east) -- node[above, font=\tiny]{trigger} (vu.west);
+  \draw[-{Stealth}, thick, diagGreen] (pd.north) -- node[right, font=\tiny]{0..N} (tj.south);
+  \draw[-{Stealth}, thick, diagGreen] (pd.east) -- node[above, font=\tiny]{1:N} (pe.west);
+\end{tikzpicture}
+\end{singlespace}
+\caption*{PostgreSQL Entity-Relationship Diagram covering all eight public schema tables}
+\end{figure}
+
+\subsection[Table Specifications and Usage]{Table Specifications and Usage}
+Table 3 summarizes all eight public tables, triggers, and RPC functions alongside their actual integration status in \texttt{src/}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\caption{PostgreSQL tables, indexing highlights, and verified codebase usage}
+\begin{tabularx}{\textwidth}{|>{\bfseries\raggedright\arraybackslash}p{4.0cm}|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Table / Object} & \color{white}\textbf{Schema \& Indexing Highlights} & \color{white}\textbf{Operational Status in \texttt{src/}} \\
+\hline
+\texttt{profiles} & Stores \texttt{role} (\texttt{user}/\texttt{admin}) and \texttt{tier} (\texttt{free}/\texttt{pro}); auto-created by \texttt{handle\_new\_user()} trigger. & \textbf{Active:} Checked in middleware, auth, \texttt{/account}, \texttt{/try-on}, and \texttt{/admin}. \\
+\hline
+\texttt{products} & Paise pricing, GIN \texttt{search\_vector}, \texttt{pg\_trgm} title index, B-tree filters, \texttt{is\_admin()} RLS writes. & \textbf{Active with fallback:} Queried by \texttt{/api/search}, \texttt{/api/stylist}, and \texttt{/product/[id]}. \\
+\hline
+\texttt{try\_on\_jobs} & Tracks \texttt{status} (\texttt{queued}, \texttt{processing}, \texttt{done}, \texttt{failed}) and \texttt{priority} (1 Pro / 10 Free). & \textbf{Active insert:} Inserted by \texttt{/api/try-on}; \texttt{result\_image\_url} stays null without worker. \\
+\hline
+\texttt{vton\_usage} & Populated automatically by \texttt{on\_try\_on\_created} trigger; indexed on \texttt{(user\_id, created\_at)}. & \textbf{Active:} Enforces daily quotas (5 Free / 100 Pro) in \texttt{/api/try-on} and \texttt{/account}. \\
+\hline
+\texttt{product\_events}, \texttt{orders}, \texttt{payments},\newline\texttt{recommendation\_cache} & Event tracking, Razorpay logs, JSONB cache, plus \texttt{trending\_products()} and \texttt{similar\_products()} SQL RPCs. & \textbf{Unused in \texttt{src/}:} Client tracking uses \texttt{localStorage}; billing and DB analytics are planned. \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% CHAPTER 5: CORE MODULES & APPLICATION DEMONSTRATION (DESKTOP SCREENSHOTS)
+% ============================================================================
+\section[Modules and Application Demonstration]{Core Modules and Application Demonstration}
+
+All application screenshots presented in this chapter were captured directly from the live STITCHFITS Next.js development server in desktop mode (\texttt{1440 $\times$ 1000} px) using headless Chromium.
+
+\subsection[Authentication and Access Control]{Authentication and Access Control}
+\sourcefiles{\path{src/app/login/page.tsx}, \path{src/app/signup/page.tsx}, \path{src/server/actions/auth.ts}, \path{src/app/auth/callback/route.ts}, \path{src/middleware.ts}}
+STITCHFITS implements email/password authentication and Google OAuth PKCE via Supabase Auth \cite{supabase}. The login screen uses a two-step email-then-password flow, while signup uses a three-step email, full-name, and password flow. Middleware intercepts protected requests: unauthenticated visits to \texttt{/account}, \texttt{/try-on}, \texttt{/admin}, \texttt{/admin/products}, and \texttt{/admin/products/new} redirect cleanly to \texttt{/login?next=...}, while admin APIs enforce \texttt{profiles.role === 'admin'}. The login and signup interfaces are shown below.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.45\textheight,keepaspectratio]{screenshots/02_Authentication/01_login_page.png}}
+\caption*{Desktop Login Page (\texttt{/login}) featuring email-first authentication and Google OAuth}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.45\textheight,keepaspectratio]{screenshots/02_Authentication/02_signup_page.png}}
+\caption*{Desktop Signup Page (\texttt{/signup}) supporting three-step account registration}
+\end{figure}
+
+\subsection[Homepage and Navigation]{Homepage and Navigation}
+\sourcefiles{\path{src/app/layout.tsx}, \path{Navbar.tsx}, \path{Footer.tsx}, \path{HeroSection.tsx}, \path{ValuePropStrip.tsx}, \path{TrendingGrid.tsx}, \path{ShopTheLookSection.tsx}}
+The global layout mounts a fixed top header (\texttt{Navbar}) with links to \textit{Discover}, \textit{Women}, \textit{Men}, \textit{Outfits}, \textit{AI Stylist}, and \textit{Try Now}, an inline search box, and Wishlist/Account shortcuts. The homepage combines a 3-slide swipeable Hero Carousel, a 4-step Value Proposition Strip, a sticky-pill category-filterable \texttt{TrendingGrid} over 25 sample SKUs, a curated recommendations row, 5 multi-piece ensembles, an Outfit Builder CTA banner, and a structured dark footer, as shown in the three desktop captures below.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/01_Homepage/01_homepage_hero_header.png}}
+\caption*{Homepage (\texttt{/}) displaying the fixed top navigation bar, Slide 1 Hero Carousel, and Support Assistant button}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/01_Homepage/02_homepage_trending_grid.png}}
+\caption*{Homepage \texttt{TrendingGrid} showing sticky category filter pills, INR prices, discounts, and colour swatches}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.45\textheight,keepaspectratio]{screenshots/01_Homepage/03_homepage_footer.png}}
+\caption*{Lower Homepage displaying the AI Stylist Outfit Builder CTA banner and dark footer}
+\end{figure}
+
+\subsection[Catalog Search and Collections]{Catalog Search, Men's, and Women's Collections}
+\sourcefiles{\path{src/app/search/page.tsx}, \path{src/app/api/search/route.ts}}
+The search interface binds URL query parameters (\texttt{q}, \texttt{category}, \texttt{gender}, \texttt{occasion}, \texttt{sort}) to \texttt{GET /api/search}. The endpoint queries Supabase \texttt{search\_products} RPC / \texttt{products} and falls back to \texttt{ALL\_SAMPLE\_PRODUCTS} when the database is unseeded. Filtering by \texttt{gender=Men} returns 9 pieces (6 Men + 3 Unisex), while \texttt{gender=Women} returns 19 pieces (16 Women + 3 Unisex). During live inspection, one product image (\textit{Hand-Stitched Suede Loafers}) failed to load due to an upstream Unsplash HTTP 404 error, accurately reflected in the Men's Collection capture below.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/03_Mens_Collection/01_mens_collection.png}}
+\caption*{Men's Collection (\texttt{/search?gender=Men}, 9 pieces), showing filter controls and product cards}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/04_Womens_Collection/01_womens_collection.png}}
+\caption*{Women's Collection (\texttt{/search?gender=Women}, 19 pieces) with category, occasion, and sort filters}
+\end{figure}
+
+\subsection[Product Detail Page and Size Guide]{Product Detail Page and Size Guide}
+\sourcefiles{\path{src/app/product/[id]/page.tsx}, \path{PlatformBuyButtons.tsx}, \path{OfferStrip.tsx}, \path{PincodeEstimator.tsx}, \path{SizeGuideModal.tsx}, \path{StylistPillBar.tsx}, \path{ProductAccordion.tsx}}
+The Product Detail Page resolves SKUs from \texttt{ALL\_SAMPLE\_PRODUCTS} or Supabase, logs views in \texttt{localStorage}, and renders a two-column layout: thumbnail gallery and discount badge on the left, and brand authenticity badge, INR pricing, copyable promo strip (\texttt{FIRST10}, \texttt{STYLE15}, \texttt{FLEXI20} --- static client UI), size selector, Ajio/Myntra affiliate links, simulated 6-digit pincode delivery estimator, AI Stylist prompt pills, expandable care/return accordions, and an accessible \texttt{<dialog>} Size Guide modal on the right.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/05_Product_Pages/01_product_details_top.png}}
+\caption*{Product Detail Page (\texttt{/product/prod-1}) showing gallery, INR pricing, offers, size selector, and Ajio/Myntra buy buttons}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/05_Product_Pages/02_product_details_lower.png}}
+\caption*{Lower Product Detail view displaying Delivery Estimator, AI Stylist prompt pills, Description/Returns/Care accordions, and specs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.90\textwidth,height=0.46\textheight,keepaspectratio]{screenshots/05_Product_Pages/03_product_size_guide_modal.png}}
+\caption*{Interactive Size Guide Modal (\texttt{SizeGuideModal.tsx}) presenting XS--XXL garment measurements in inches}
+\end{figure}
+
+\subsection[Curated Looks Archive and Look Purchase Flow]{Curated Looks Archive and Look Purchase Flow}
+\sourcefiles{\path{src/app/looks/page.tsx}, \path{src/app/looks/[id]/page.tsx}, \path{LookBuyModal.tsx}, \path{looks-data.ts}}
+The Curated Looks archive showcases five coordinated multi-piece outfits (\textit{Black Corset Look}, \textit{Beige Linen Look}, \textit{Satin Dinner Look}, \textit{Formal Office Look}, \textit{Festive Red Look}) filterable by occasion tabs. Clicking \textit{Buy now} opens \texttt{LookBuyModal} with per-item partner store links and a bulk complete-look launcher, while \texttt{/looks/[id]} presents editorial styling notes, coordinated pieces, and an inline Try Now studio toggle.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.47\textheight,keepaspectratio]{screenshots/06_Curated_Looks/01_curated_looks_archive.png}}
+\caption*{Curated Looks Archive (\texttt{/looks}) showing occasion tabs and five styled multi-piece ensembles}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.47\textheight,keepaspectratio]{screenshots/06_Curated_Looks/02_look_buy_modal.png}}
+\caption*{Look Purchase Modal (\texttt{LookBuyModal.tsx}) showing coordinated item thumbnails and partner store links}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/06_Curated_Looks/03_look_detail_after_dark.png}}
+\caption*{Individual Look Detail Page (\texttt{/looks/look-after-dark}) featuring editorial styling notes and coordinated pieces}
+\end{figure}
+
+\subsection[AI Stylist and Support Assistant]{AI Fashion Stylist and Conversational Support Assistant}
+\sourcefiles{\path{src/app/stylist/page.tsx}, \path{StylistQuiz.tsx}, \path{StylistResults.tsx}, \path{src/app/api/stylist/route.ts}, \path{SupportAssistantWidget.tsx}, \path{src/app/api/assistant/route.ts}}
+Generative AI features run across four stateless Groq endpoints (\texttt{llama-3.3-70b-versatile}) \cite{groq,llama3} validated with Zod \cite{zod}: \texttt{/api/stylist}, \texttt{/api/assistant}, \texttt{/api/ai-search} (backend natural-language filter parser, currently unwired from the search UI), and \texttt{/api/admin/tags}. No stateful LangGraph orchestration is implemented yet.
+
+In the AI Stylist pipeline shown below, quiz inputs (occasion, budget, gender, style preference, and size) are filtered deterministically, paired via \texttt{color-rules.ts} into 15--30 candidates, and ranked by Groq. Every returned \texttt{productId} is verified against \texttt{productMap}; on timeout or invalid IDs, the server executes a deterministic popularity fallback (\textit{``Matches your picks''}). Meanwhile, \texttt{SupportAssistantWidget} provides global chat with Web Speech API voice input/output \cite{webspeech} over the last 6 messages and prompt-injection rules. During local inspection, both features executed their deterministic fallback responses cleanly.
+
+\begin{figure}[H]
+\centering
+\begin{singlespace}
+\begin{tikzpicture}[every node/.style={font=\footnotesize, inner sep=5pt}]
+  \draw[rounded corners=6pt, draw=gray!50, fill=diagTint, line width=0.8pt] (-7.5, 4.75) rectangle (7.5, -4.45);
+  \node[font=\small\bfseries, text=diagSlate] at (0, 4.30) {Hybrid AI Stylist Recommendation Workflow (\texttt{POST /api/stylist})};
+
+  % Fixed equal-width pipeline column (text width=8.2cm, centered at x=-2.65)
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, text width=8.2cm, align=center] (s1) at (-2.65, 3.25) {\textbf{\textcolor{diagBlue}{Step 1: Input Validation}}\\5 Quiz Params + Zod + Rate Limit};
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, text width=8.2cm, align=center] (s2) at (-2.65, 1.65) {\textbf{\textcolor{diagBlue}{Step 2: Deterministic Filter \& Grouping}}\\PostgreSQL / Sample Pool + \texttt{color-rules.ts} (15--30 Candidates)};
+  \node[draw=diagPurple, fill=white, rounded corners=4pt, line width=0.9pt, text width=8.2cm, align=center] (s3) at (-2.65, -0.15) {\textbf{\textcolor{diagPurple}{Step 3: Groq LLM Ranking}}\\\texttt{llama-3.3-70b-versatile} (JSON Mode, temp = 0.2, 10 s)};
+  \node[draw=diagGreen, fill=white, rounded corners=4pt, line width=0.9pt, text width=8.2cm, align=center] (s4) at (-2.65, -2.35) {\textbf{\textcolor{diagGreen}{Step 4: Candidate Verification}}\\\texttt{productId} $\in$ \texttt{productMap} ($\ge$4 valid) $\rightarrow$ Render 4--6 Picks};
+
+  % Cleanly aligned Fallback card on right (x=4.75 -> spans 2.55..6.95)
+  \node[draw=diagAmber, fill=white, rounded corners=4pt, line width=0.9pt, text width=4.0cm, minimum height=1.35cm, align=center] (fb) at (4.75, -1.25) {\textbf{\textcolor{diagAmber}{Deterministic Fallback}}\\[2pt]\scriptsize Top 6 by \texttt{popularityScore}\\(\textit{``Matches your picks''})};
+
+  % Clean orthogonal connectors with balanced arrow clearances
+  \draw[-{Stealth}, thick, diagBlue] (s1.south) -- (s2.north);
+  \draw[-{Stealth}, thick, diagBlue] (s2.south) -- (s3.north);
+  \draw[-{Stealth}, thick, diagPurple] (s3.south) -- node[right, font=\tiny, fill=diagTint, inner sep=2pt]{JSON OK} (s4.north);
+  \draw[-{Stealth}, dashed, thick, diagAmber] (s3.east) -- node[midway, above, font=\tiny]{error / timeout} (s3.east -| fb.north) -- (fb.north);
+  \draw[-{Stealth}, dashed, thick, diagAmber] (fb.south) -- (fb.south |- s4.east) -- (s4.east);
+  \node[font=\scriptsize\bfseries, text=diagSlate] at (0, -3.85) {Output: 4--6 Hallucination-Free Outfit Cards (\texttt{StylistResults.tsx})};
+\end{tikzpicture}
+\end{singlespace}
+\caption*{Hallucination-safe hybrid AI Stylist pipeline (\texttt{POST /api/stylist})}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/07_AI_Fashion_Stylist/01_ai_stylist_quiz.png}}
+\caption*{AI Fashion Stylist 5-step preference quiz interface (\texttt{/stylist})}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.58\textheight,keepaspectratio]{screenshots/07_AI_Fashion_Stylist/02_ai_stylist_results.png}}
+\caption*{AI Stylist recommendation results grid displaying six coordinated outfit cards}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/08_AI_Assistant/01_ai_assistant_chat.png}}
+\caption*{Conversational Support Assistant drawer open over the Homepage with voice toggles and suggestion chips}
+\end{figure}
+
+\subsection[Virtual Try-On Studio Verification]{Virtual Try-On Studio and Pipeline Verification}
+\sourcefiles{\path{src/app/try-on/page.tsx}, \path{src/components/try-on/VirtualTryOnPanel.tsx}, \path{src/app/api/try-on/route.ts}}
+The Virtual Try-On studio is accessible via \texttt{/try-on} (authentication-protected) and inline on \texttt{/looks/[id]?try=true}. On the backend, \texttt{POST /api/try-on} validates JPG/PNG/WEBP base64 payloads up to 10 MB (rejecting SVGs), checks daily limits against \texttt{vton\_usage} (5 Free / 100 Pro), uploads authenticated user images to Supabase Storage (\texttt{try-on-images}) with a 3600 s signed URL, and inserts a prioritized row into \texttt{try\_on\_jobs}.
+
+\textbf{Implemented Behaviour vs.\ Simulated Result:} Direct inspection of \texttt{try-on/route.ts} and \texttt{VirtualTryOnPanel.tsx} confirms that \textbf{no real AI garment-transfer model or background inference worker is implemented}. The API returns \texttt{resultImageUrl: inputImageUrl}, and the frontend simulates processing via a 2.5 s \texttt{setTimeout} before displaying the unchanged uploaded portrait labeled \textit{``Preview Ready''}. Asynchronous image-based try-on synthesis remains part of future scope, as illustrated in the pipeline diagram and verified desktop screenshots below.
+
+\begin{figure}[H]
+\centering
+\begin{singlespace}
+\begin{tikzpicture}[every node/.style={font=\footnotesize, inner sep=5pt}]
+  \draw[rounded corners=6pt, draw=gray!50, fill=diagTint, line width=0.8pt] (-7.4, 3.4) rectangle (7.4, -3.5);
+  \node[font=\small\bfseries, text=diagSlate] at (0, 3.0) {Virtual Try-On Queuing Pipeline (\texttt{POST /api/try-on})};
+
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=12.8cm, minimum height=0.95cm, align=center] (up) at (0, 1.95) {\textbf{\textcolor{diagBlue}{1. Upload \& Validation}}\\[1pt]\scriptsize Portrait Photo (JPG/PNG/WEBP $\le$ 10 MB, SVG rejected) $\rightarrow$ \texttt{POST /api/try-on}};
+  \node[draw=diagBlue, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=12.8cm, minimum height=0.95cm, align=center] (st) at (0, 0.35) {\textbf{\textcolor{diagBlue}{2. Quota, Storage \& Job Queue}}\\[1pt]\scriptsize Check \texttt{vton\_usage} (5 Free / 100 Pro) $\rightarrow$ Upload \texttt{try-on-images} $\rightarrow$ Insert \texttt{try\_on\_jobs}};
+
+  \node[draw=diagAmber, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.1cm, minimum height=1.45cm, align=center] (cur) at (-3.35, -1.9) {\textbf{\textcolor{diagAmber}{3a. Current Behaviour (Simulated)}}\\[2pt]\scriptsize API returns \texttt{resultImageUrl: inputImageUrl};\\2.5 s UI \texttt{setTimeout} displays the\\unchanged uploaded portrait (\textit{Preview Ready})};
+  \node[draw=diagPurple, dashed, fill=white, rounded corners=4pt, line width=0.9pt, minimum width=6.1cm, minimum height=1.45cm, align=center] (prop) at (3.35, -1.9) {\textbf{\textcolor{diagPurple}{3b. Future Scope (Async Inference)}}\\[2pt]\scriptsize Background Worker consumes \texttt{queued} jobs,\\executes garment synthesis, stores result,\\and updates \texttt{status = 'done'}};
+
+  \draw[-{Stealth}, thick, diagBlue] (up.south) -- (st.north);
+  \draw[-{Stealth}, thick, diagAmber] (st.south) -- ++(0, -0.35) -| (cur.north);
+  \draw[-{Stealth}, dashed, thick, diagPurple] (st.south) -- ++(0, -0.35) -| (prop.north);
+\end{tikzpicture}
+\end{singlespace}
+\caption*{Implemented Virtual Try-On job queuing pipeline versus planned asynchronous synthesis}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/09_Virtual_Try_On/01_virtual_tryon_interface.png}}
+\caption*{Virtual Try-On Studio initial interface inside \texttt{/looks/look-after-dark?try=true}}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.94\textwidth,height=0.48\textheight,keepaspectratio]{screenshots/09_Virtual_Try_On/04_virtual_tryon_demo_result.png}}
+\caption*{Virtual Try-On Studio demonstration output showing uploaded portrait echoed with \textit{Preview Ready} badge}
+\end{figure}
+
+\subsection[Recommendations, Affiliate, and Admin Audit]{Recommendation Logic, Affiliate Model, and Admin Audit}
+\sourcefiles{\path{src/lib/stylist/color-rules.ts}, \path{src/lib/user-tracker.ts}, \path{src/app/cart/page.tsx}, \path{src/app/admin/page.tsx}, \path{src/app/admin/products/new/page.tsx}}
+STITCHFITS uses deterministic rules and client-side heuristic scoring rather than a trained machine learning model. In \texttt{color-rules.ts}, \texttt{COLOR\_HARMONY\_MAP} evaluates colour compatibility across 13 base tones, assigning compatibility scores of 95 (Top + Bottom), 92 (Dress + Outerwear), and 85 (standalone items). In \texttt{user-tracker.ts}, \texttt{getPersonalizedRecommendations()} scores each product $p$ from \texttt{localStorage} search tokens $T_s$, category dwell seconds $t_{\text{cat}}(p)$, tag dwell seconds $t_g$, recent views $R$, and popularity:
+\begin{equation}
+\begin{aligned}
+  S_{\text{prod}}(p) &= 8 \sum_{w \in T_s} \mathbb{I}(w \in \text{text}(p)) + \min\!\left(15, \left\lfloor \frac{t_{\text{cat}}(p)}{3} \right\rfloor\right)\mathbb{I}(t_{\text{cat}} > 5) \\
+  &\quad + \sum_{g \in \text{tags}(p)} \min\!\left(10, \left\lfloor \frac{t_g}{3} \right\rfloor\right)\mathbb{I}(t_g > 5) + S_{\text{recent}}(p, R) + \frac{\text{pop}(p)}{20}
+\end{aligned}
+\end{equation}
+
+On the commerce side, \texttt{/cart} explains STITCHFITS' external affiliate model rather than direct checkout (shown below). Code audit of \texttt{/admin/*} confirms that admin pages are role-protected by middleware, but currently display hardcoded dashboard metrics (\texttt{4,820} views, \texttt{842} clicks) over \texttt{ALL\_SAMPLE\_PRODUCTS} and show a browser \texttt{alert()} on new-product submission without inserting rows into PostgreSQL.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,height=0.45\textheight,keepaspectratio]{screenshots/10_User_Dashboard/01_cart_affiliate_info_page.png}}
+\caption*{Direct Partner Purchasing informational page (\texttt{/cart}) detailing external retail partners}
+\end{figure}
+
+% ============================================================================
+% CHAPTER 6: TESTING, IMPLEMENTATION STATUS & LIMITATIONS
+% ============================================================================
+\section[Testing, Status, and Limitations]{Testing, Implementation Status, and Limitations}
+
+\subsection[Verification and QA Findings]{Verification and QA Findings}
+Seven Vitest suites reside under \texttt{tests/} covering API route mocks, catalog data hygiene, colour rules, environment validation, middleware RBAC, Upstash rate limiting, and utility sanitization. Table 4 reports the actual static and browser verification outcomes observed without fabrication.
+
+\begin{table}[H]
+\centering
+\caption{Observed static checks and live desktop browser QA results}
+\begin{tabularx}{\textwidth}{|>{\bfseries\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{2.7cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Verification Check} & \color{white}\textbf{Result} & \color{white}\textbf{Observed Technical Details} \\
+\hline
+\texttt{npx tsc -{}-noEmit} & Failed (Exit 1) & Next.js 15 route validator rejects exported helper \texttt{filterAndSortProducts} in \texttt{src/app/api/search/route.ts}; missing \texttt{vitest} declarations; \texttt{Set.has} type mismatch in \texttt{tests/catalog-data.test.ts}. \\
+\hline
+\texttt{npm run lint} & Failed (Exit 1) & \texttt{eslint} is not installed in \texttt{package.json} despite \texttt{eslint.config.mjs} existing. \\
+\hline
+Vitest Test Suite & Not Executable & \texttt{vitest} and a \texttt{"test"} script are absent from \texttt{package.json}. \\
+\hline
+Live Desktop Browser & Passed (Public Routes) & Desktop (\texttt{1440 x 1000}) captures verified zero horizontal overflow; 1 upstream Unsplash 404 image (\textit{Loafers}) and deterministic AI fallbacks observed. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection[Implementation Status Matrix]{Implementation Status Matrix}
+Table 5 classifies every major subsystem across verified implementation, partial/simulated state, and planned scope.
+
+\begin{longtable}{|>{\bfseries\raggedright\arraybackslash}p{4.3cm}|>{\raggedright\arraybackslash}p{3.1cm}|>{\raggedright\arraybackslash}p{7.2cm}|}
+\caption{Feature-by-feature implementation status classification across STITCHFITS} \\
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Module / Feature} & \color{white}\textbf{Status} & \color{white}\textbf{Verified Observation / Gap} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{tblHeader}
+\color{white}\textbf{Module / Feature} & \color{white}\textbf{Status} & \color{white}\textbf{Verified Observation / Gap} \\
+\hline
+\endhead
+Auth, OAuth \& Middleware & Fully Implemented & Redirects \texttt{/account}, \texttt{/try-on}, and \texttt{/admin/*} cleanly; Google login requires live OAuth credentials. \\
+\hline
+Homepage, Search, Looks, PDP & Fully Implemented & Uses 25 sample SKUs and 5 looks with Supabase PostgreSQL lookup fallback. \\
+\hline
+AI Stylist \& Support Chat & Fully Implemented & Deterministic rules + Groq LLM + fallbacks; \texttt{/stylist} ignores \texttt{?q=} and \texttt{?pid=} query parameters. \\
+\hline
+Admin AI Tag API & Fully Implemented & Role-gated \texttt{POST /api/admin/tags} generating 5--8 tags with default fallback. \\
+\hline
+NL Search (\texttt{/api/ai-search}) & Partially Implemented & Backend parses filters over sample array only; not wired to frontend search bar. \\
+\hline
+Virtual Try-On (\texttt{/try-on}) & Partial / Simulated & Upload validation, quota, storage, and DB queuing work; \textbf{output returns unchanged input photo}. \\
+\hline
+DB Analytics \& SQL RPCs & Partially Implemented & \texttt{trending\_products()}, \texttt{similar\_products()}, \texttt{product\_events}, and \texttt{recommendation\_cache} unused in \texttt{src/}. \\
+\hline
+Admin Dashboard \& New Form & UI Only / Mock & Hardcoded overview metrics; \texttt{alert()} on submit with no PostgreSQL insert. \\
+\hline
+Offers, Pincode, Wishlist & UI Only / Mock & Static/simulated client logic; wishlist heart is non-persistent React state. \\
+\hline
+Razorpay, LangGraph, Real VTON & Planned & Not installed or implemented in the codebase. \\
+\hline
+\end{longtable}
+
+\subsection[Technical Limitations]{Technical Limitations}
+Key verified limitations include: (1) simulated Virtual Try-On synthesis returning the input portrait; (2) sample-array reliance across homepage, looks, \texttt{/api/ai-search}, and admin screens; (3) ephemeral \texttt{localStorage} behavioural tracking and unpersisted assistant chat history; (4) ignored deep-link parameters on \texttt{/stylist} and \texttt{/try-on}; and (5) TypeScript/lint failures caused by the route-file helper export and missing \texttt{vitest}/\texttt{eslint} packages.
+
+% ============================================================================
+% CHAPTER 7: FUTURE SCOPE (INDEPENDENT PAGE)
+% ============================================================================
+\clearpage
+\section[Future Scope]{Future Scope}
+
+To evolve \textbf{STITCHFITS} from its verified discovery, styling, and job-queuing baseline into a full production commerce and generative try-on platform, future engineering work will focus on five key enhancements grounded directly in the current codebase gaps:
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=6pt]
+  \item \textbf{Asynchronous Virtual Try-On Inference Pipeline:} Replace the current simulated 2.5 s timeout and echoed input response in \texttt{POST /api/try-on} with a dedicated asynchronous GPU inference worker polling \texttt{queued} jobs from \texttt{public.try\_on\_jobs}. This pipeline will incorporate human pose/segmentation preprocessing, cloth-warping and compositing, persistent upload of synthesized outputs to Supabase Storage, automated status transitions (\texttt{processing} to \texttt{done} or \texttt{failed}), and a polling endpoint (\texttt{GET /api/try-on/[jobId]}).
+  \item \textbf{Stateful Multi-Step AI Agent and Unified Search:} Extend the stateless Groq route handlers (\texttt{/api/stylist}, \texttt{/api/assistant}, \texttt{/api/ai-search}) into a stateful multi-step conversational workflow with server-side session memory, tool-use coordination between catalogue retrieval and outfit generation, and direct frontend integration of \texttt{/api/ai-search} inside the global navigation search bar.
+  \item \textbf{Full PostgreSQL Seeding, Admin CRUD, and Analytics Activation:} Migrate catalog reads across homepage, looks, and search fallbacks from \texttt{ALL\_SAMPLE\_PRODUCTS} to a seeded PostgreSQL \texttt{public.products} table, replace client-side \texttt{alert()} handlers in \texttt{/admin/products/new} with authenticated PostgreSQL mutations, stream engagement metrics into \texttt{public.product\_events} and \texttt{public.recommendation\_cache}, and activate the existing \texttt{trending\_products()} and \texttt{similar\_products()} SQL RPC functions.
+  \item \textbf{Preference Persistence and Subscription Billing:} Persist quiz profiles and wishlist items server-side per authenticated user in Supabase instead of \texttt{localStorage} or local React state, wire Razorpay Pro-tier checkout and webhook verification against \texttt{public.orders} and \texttt{public.payments}, and honor \texttt{?q=} and \texttt{?pid=} query parameters cleanly on \texttt{/stylist} and \texttt{/try-on}.
+  \item \textbf{Build Hygiene and Automated CI/CD Verification:} Resolve the Next.js 15 route export error in \texttt{src/app/api/search/route.ts}, install \texttt{vitest} and \texttt{eslint} devDependencies to match existing configuration files, configure live Upstash Redis production keys, and enforce automated static type checks and test execution in CI/CD.
+\end{enumerate}
+
+% ============================================================================
+% CHAPTER 8: CONCLUSION (INDEPENDENT PAGE)
+% ============================================================================
+\clearpage
+\section[Conclusion]{Conclusion}
+
+This dissertation presented the architectural design, full-stack implementation audit, and live system verification of \textbf{STITCHFITS}, an AI-powered fashion discovery, personal styling, and virtual try-on queuing platform tailored for men's and women's apparel across the Indian multi-brand ecosystem.
+
+\vspace{0.3cm}
+\noindent Built on \textbf{Next.js 15} (App Router), \textbf{React 19}, \textbf{TypeScript}, and \textbf{Tailwind CSS} paired with \textbf{Supabase} (Authentication, PostgreSQL with Row-Level Security, database triggers, and Storage), \textbf{Upstash Redis} rate limiting, and \textbf{Groq LLM inference} (\texttt{llama-3.3-70b-versatile}), STITCHFITS unifies single-garment browsing, occasion-based curated ensembles, and sanitized affiliate redirection across Ajio, Myntra, Amazon, and Flipkart.
+
+\vspace{0.3cm}
+\noindent A central engineering contribution of this project is its hallucination-safe hybrid styling pipeline (\texttt{POST /api/stylist}). By filtering inventory deterministically through quiz constraints, assembling colour-compatible candidates via explicit rules in \texttt{color-rules.ts}, enforcing structured JSON output with \textbf{Zod} schemas, validating every returned \texttt{productId} against real catalogue entries, and falling back deterministically on LLM failure or missing keys, the system guarantees that all recommended items remain grounded in verifiable inventory records.
+
+\vspace{0.3cm}
+\noindent Equally important is the rigorous technical honesty maintained throughout repository inspection and desktop browser QA. Features verified as operational---including authentication, middleware RBAC, faceted search, PDP affiliate redirection, curated ensembles, hybrid stylist ranking, support chat, and Virtual Try-On upload, quota enforcement, and database queuing---are documented separately from simulated UI components (client-side offer/pincode widgets, hardcoded admin metrics, and simulated Virtual Try-On preview output returning \texttt{inputImageUrl}) and planned backlog items. Together, the implemented codebase and verified documentation establish a reproducible engineering baseline for completing real generative try-on synthesis and persistent database commerce workflows.
+
+% ============================================================================
+% CHAPTER 9: REFERENCES (INDEPENDENT SINGLE PAGE)
+% ============================================================================
+\clearpage
+\renewcommand{\refname}{References}
+{\small
+\setlength{\parskip}{1pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{4pt}
+\addcontentsline{toc}{section}{Chapter 9: References}
+
+\bibitem{nextjs} Vercel Inc., \textit{Next.js 15 App Router, Route Handlers, and Middleware Documentation}. Available: \url{https://nextjs.org/docs}
+\bibitem{react} Meta Platforms Inc., \textit{React 19 Documentation}. Available: \url{https://react.dev/}
+\bibitem{typescript} Microsoft Corporation, \textit{TypeScript 5 Handbook}. Available: \url{https://www.typescriptlang.org/docs/}
+\bibitem{tailwind} Tailwind Labs, \textit{Tailwind CSS v4 Documentation}. Available: \url{https://tailwindcss.com/docs}
+\bibitem{supabase} Supabase Inc., \textit{Supabase Documentation: PostgreSQL, Auth, SSR, Storage, and Row Level Security}. Available: \url{https://supabase.com/docs}
+\bibitem{postgres} PostgreSQL Global Development Group, \textit{PostgreSQL Full Text Search and pg\_trgm Documentation}. Available: \url{https://www.postgresql.org/docs/current/textsearch.html}
+\bibitem{groq} Groq Inc., \textit{GroqCloud API and SDK Documentation}. Available: \url{https://console.groq.com/docs/overview}
+\bibitem{llama3} A. Grattafiori et al., ``The Llama 3 Herd of Models,'' \textit{arXiv:2407.21783}, 2024. Available: \url{https://arxiv.org/abs/2407.21783}
+\bibitem{zod} Colinhacks, \textit{Zod: TypeScript-First Schema Validation}. Available: \url{https://zod.dev/}
+\bibitem{upstash} Upstash Inc., \textit{Upstash Redis and @upstash/ratelimit Documentation}. Available: \url{https://upstash.com/docs/redis/sdks/ratelimit-ts/overview}
+\bibitem{zustand} Poimandres, \textit{Zustand State Management Documentation}. Available: \url{https://zustand.docs.pmnd.rs/}
+\bibitem{webspeech} MDN Web Docs, \textit{Web Speech API (SpeechRecognition and SpeechSynthesis)}. Available: \url{https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API}
+\bibitem{owasp} OWASP Foundation, \textit{OWASP Unvalidated Redirects and Forwards Cheat Sheet}. Available: \url{https://cheatsheetseries.owasp.org/}
+
+\end{thebibliography}
+}
+
+\end{document}
