@@ -44,9 +44,13 @@ vi.mock("@/lib/supabase/server", () => ({
   })),
 }));
 
-vi.mock("@/lib/ai/groq-client", () => ({
-  createGroqCompletionWithFallback: (...args: unknown[]) => mockCreateGroqCompletion(...args),
-}));
+vi.mock("@/lib/ai/groq-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/ai/groq-client")>();
+  return {
+    ...actual,
+    createGroqCompletionWithFallback: (...args: unknown[]) => mockCreateGroqCompletion(...args),
+  };
+});
 
 vi.mock("@/lib/ai/usage-logger", () => ({
   logAiUsage: vi.fn().mockResolvedValue(undefined),
@@ -71,7 +75,7 @@ vi.mock("@/lib/catalog/repository", () => ({
             occasion: "Festive",
             sizes: ["S", "M", "L"],
             colors: ["ivory", "gold"],
-            image_urls: ["/images/product-1.jpg"],
+            image_urls: ["/images/look-item-corset.jpg"],
             description: "Festive ensemble",
             affiliate_link: "https://example.com",
             is_available: true,
@@ -94,7 +98,7 @@ vi.mock("@/lib/catalog/repository", () => ({
           occasion: "Casual",
           sizes: ["S", "M", "L", "XL"],
           colors: ["black"],
-          image_urls: ["/images/product-2.jpg"],
+          image_urls: ["/images/look-item-blazer.jpg"],
           description: "Breathable linen shirt",
           affiliate_link: "https://example.com",
           is_available: true,
@@ -143,7 +147,7 @@ describe("AI Agent Response Cleanup & Intent Tests", () => {
           },
         ],
       },
-      modelUsed: "llama-3.3-70b-versatile",
+      modelUsed: "openai/gpt-oss-120b",
     });
 
     const req = new NextRequest("http://localhost:3000/api/assistant", {
@@ -248,16 +252,49 @@ describe("AI Agent Response Cleanup & Intent Tests", () => {
     expect(classifyCustomerIntent("How does Try Now work?").intent).toBe("virtual_try_on");
   });
 
-  it("18. handles network/Groq failure gracefully without leaking raw error stacks", async () => {
-    mockCreateGroqCompletion.mockRejectedValue(new Error("connect ETIMEDOUT 1.2.3.4"));
+  it("18. handles network/Groq failure gracefully without leaking raw error stacks or headers", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sensitiveErr = new Error(
+      "connect ETIMEDOUT Authorization: Bearer gsk_super_secret_value"
+    ) as Error & {
+      status: number;
+      code: string;
+      headers: Record<string, string>;
+      request: { headers: Record<string, string> };
+    };
+    sensitiveErr.status = 502;
+    sensitiveErr.code = "ETIMEDOUT";
+    sensitiveErr.headers = { authorization: "Bearer gsk_super_secret_header" };
+    sensitiveErr.request = { headers: { authorization: "Bearer gsk_super_secret_req" } };
+
+    mockCreateGroqCompletion.mockRejectedValue(sensitiveErr);
     const req = new NextRequest("http://localhost:3000/api/assistant", {
       method: "POST",
-      body: JSON.stringify({ messages: [{ role: "user", content: "What fabric breathes best in humid weather?" }] }),
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "What fabric breathes best in humid weather?" }],
+      }),
     });
     const res = await assistantPost(req);
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(json.reply).toContain("having trouble connecting");
     expect(json.reply).not.toContain("ETIMEDOUT");
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const [logLabel, logPayload] = warnSpy.mock.calls[0];
+    expect(logLabel).toContain("[assistant]");
+    expect(logPayload).toMatchObject({
+      endpoint: "/api/assistant",
+      name: "Error",
+      status: 502,
+      code: "ETIMEDOUT",
+    });
+    expect(logPayload).not.toHaveProperty("headers");
+    expect(logPayload).not.toHaveProperty("request");
+    const serialized = JSON.stringify(logPayload);
+    expect(serialized).not.toContain("gsk_super_secret");
+    expect(serialized).not.toContain("What fabric breathes best");
+    expect(serialized).toContain("[REDACTED]");
+    warnSpy.mockRestore();
   });
 });

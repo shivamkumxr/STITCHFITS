@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles, ExternalLink, ShieldCheck, CheckCircle } from "lucide-react";
+import { ArrowRight, Sparkles, ExternalLink, ShieldCheck } from "lucide-react";
 
 export default function CartPage() {
   return (

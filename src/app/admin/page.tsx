@@ -1,12 +1,31 @@
+import { redirect } from "next/navigation";
 import { Eye, MousePointerClick, Shirt, Sparkles, Camera } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { queryCatalogProducts } from "@/lib/catalog/repository";
+import { getAdminVtonAggregateCounts } from "@/lib/admin/vton-metrics";
 
 export const dynamic = "force-dynamic";
 
 async function loadAdminDashboardMetrics() {
   const supabase = await createClient();
+  // Defense-in-depth: re-verify admin role inside the page before fetching
+  // site-wide aggregate VTON counts (layouts and pages render concurrently).
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect("/login?next=/admin");
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  if (!profile || profile.role !== "admin") {
+    redirect("/");
+  }
+
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
   return Promise.all([
@@ -21,11 +40,7 @@ async function loadAdminDashboardMetrics() {
       .select("*", { count: "exact", head: true })
       .eq("event_type", "affiliate_click")
       .gte("created_at", sevenDaysAgo),
-    supabase.from("try_on_jobs").select("*", { count: "exact", head: true }),
-    supabase
-      .from("try_on_jobs")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "completed"),
+    getAdminVtonAggregateCounts(),
     supabase
       .from("ai_usage_logs")
       .select("*", { count: "exact", head: true })
@@ -38,20 +53,20 @@ export default async function AdminDashboardPage() {
     catalogResult,
     { count: views7d },
     { count: affiliateClicks7d },
-    { count: vtonTotal },
-    { count: vtonCompleted },
+    vtonCounts,
     { count: aiRequests7d },
   ] = await loadAdminDashboardMetrics();
 
   const products = catalogResult.products;
-  const activeCount = products.filter((p) => p.is_available).length;
+  const activeCount = products.filter((p) => p.is_available && p.is_active !== false).length;
   const viewsCount = views7d ?? 0;
   const clicksCount = affiliateClicks7d ?? 0;
   const ctr = viewsCount > 0 ? `${((clicksCount / viewsCount) * 100).toFixed(1)}% CTR` : "0.0% CTR";
-  const vtonTotalCount = vtonTotal ?? 0;
-  const vtonCompletedCount = vtonCompleted ?? 0;
-  const vtonRate =
-    vtonTotalCount > 0
+  const vtonTotalCount = vtonCounts.vtonTotal;
+  const vtonCompletedCount = vtonCounts.vtonCompleted;
+  const vtonRate = !vtonCounts.metricsAvailable
+    ? "Metrics unavailable"
+    : vtonTotalCount > 0
       ? `${Math.round((vtonCompletedCount / vtonTotalCount) * 100)}% completed`
       : "No jobs yet";
 

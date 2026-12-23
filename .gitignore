@@ -6,7 +6,7 @@ node_modules/
 # Next.js / Build outputs
 .next/
 .next-verify/
-out/
+/out/
 build/
 dist/
 *.tsbuildinfo

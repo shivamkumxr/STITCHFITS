@@ -1,9 +1,12 @@
 import { Redis } from "@upstash/redis";
+import { cleanEnv } from "@/lib/utils";
 
 let cachedRedisKey: string | null = null;
 let redisInstance: Redis | null = null;
+let cachedCatalogVersion: { value: number; expiresAt: number } | null = null;
 
 const CATALOG_VERSION_KEY = "stitchfits:catalog:version";
+const VERSION_MEMORY_TTL_MS = 10_000;
 
 export const CACHE_TTLS = {
   PRODUCT_LIST_SECONDS: 120,
@@ -12,14 +15,9 @@ export const CACHE_TTLS = {
   RECOMMENDATIONS_SECONDS: 180,
 } as const;
 
-function cleanEnv(value?: string): string | undefined {
-  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
-  return cleaned || undefined;
-}
-
 export function getRedisClient(): Redis | null {
-  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
-  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) || undefined;
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) || undefined;
 
   if (
     !url ||
@@ -40,14 +38,23 @@ export function getRedisClient(): Redis | null {
 }
 
 export async function getCatalogCacheVersion(): Promise<number> {
+  if (cachedCatalogVersion && Date.now() < cachedCatalogVersion.expiresAt) {
+    return cachedCatalogVersion.value;
+  }
+
   const redis = getRedisClient();
   if (!redis) return 1;
 
   try {
     const version = await redis.get<number>(CATALOG_VERSION_KEY);
-    return typeof version === "number" && version > 0 ? version : 1;
+    const resolved = typeof version === "number" && version > 0 ? version : 1;
+    cachedCatalogVersion = {
+      value: resolved,
+      expiresAt: Date.now() + VERSION_MEMORY_TTL_MS,
+    };
+    return resolved;
   } catch {
-    return 1;
+    return cachedCatalogVersion?.value ?? 1;
   }
 }
 
@@ -57,13 +64,21 @@ export async function getCatalogCacheVersion(): Promise<number> {
  */
 export async function invalidateCatalogCache(): Promise<number> {
   const redis = getRedisClient();
-  if (!redis) return 1;
+  if (!redis) {
+    cachedCatalogVersion = { value: 1, expiresAt: Date.now() + VERSION_MEMORY_TTL_MS };
+    return 1;
+  }
 
   try {
     const nextVersion = await redis.incr(CATALOG_VERSION_KEY);
+    cachedCatalogVersion = {
+      value: nextVersion,
+      expiresAt: Date.now() + VERSION_MEMORY_TTL_MS,
+    };
     return nextVersion;
   } catch (err) {
     console.warn("[cache] Failed to invalidate catalog cache:", err);
+    cachedCatalogVersion = null;
     return 1;
   }
 }

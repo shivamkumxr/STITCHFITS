@@ -43,7 +43,8 @@ export async function GET(req: NextRequest) {
       .range(offset, offset + limit - 1);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      console.error("[admin/products] GET failed:", { code: error.code ?? null });
+      return NextResponse.json({ error: "Failed to load products" }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest) {
       limit,
     });
   } catch (err) {
-    console.error("Admin products GET error:", err);
+    console.error("[admin/products] GET error:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json({ error: "Failed to load products" }, { status: 500 });
   }
 }
@@ -137,13 +138,14 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error || !inserted) {
+      console.error("[admin/products] Insert failed:", { code: error?.code ?? null });
       return NextResponse.json(
-        { error: error?.message || "Failed to insert product" },
+        { error: "Failed to insert product" },
         { status: 500 }
       );
     }
 
-    await guard.supabase.from("audit_logs").insert({
+    const { error: auditErr } = await guard.supabase.from("audit_logs").insert({
       actor_id: guard.userId,
       action: "product.create",
       target_type: "product",
@@ -151,14 +153,28 @@ export async function POST(req: NextRequest) {
       metadata: { title: data.title, category: data.category },
     });
 
+    if (auditErr) {
+      console.error("[admin/products] Audit log insert failed:", {
+        action: "product.create",
+        targetId: String(inserted.id),
+        code: auditErr.code ?? null,
+      });
+    }
+
     await invalidateCatalogCache();
 
     return NextResponse.json(
-      { product: normalizeProductRow(inserted as Record<string, unknown>) },
+      {
+        product: normalizeProductRow(inserted as Record<string, unknown>),
+        auditLogged: !auditErr,
+        ...(auditErr
+          ? { auditWarning: "Product created, but the audit log entry failed to record." }
+          : {}),
+      },
       { status: 201 }
     );
   } catch (err) {
-    console.error("Admin products POST error:", err);
+    console.error("[admin/products] POST error:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json({ error: "Failed to create product" }, { status: 500 });
   }
 }

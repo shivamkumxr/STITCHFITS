@@ -853,7 +853,7 @@ export const SAMPLE_MENS_PRODUCTS: Product[] = [
       },
     ],
     thumbnail_url:
-      "https://images.unsplash.com/photo-1614252369475-531eba835eb6?w=800&q=80",
+      "https://images.unsplash.com/photo-1533867617858-e7b97e060509?w=800&q=80",
     popularity_score: 86,
     description:
       "Supple brown suede penny loafers with cushioned leather insoles. Pairs sharply with tailored trousers and evening shirts.",

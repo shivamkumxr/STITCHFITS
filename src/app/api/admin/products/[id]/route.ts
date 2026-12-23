@@ -48,6 +48,10 @@ export async function PATCH(
     if (parsed.data.is_available !== undefined) updates.is_available = parsed.data.is_available;
     if (parsed.data.is_active !== undefined) updates.is_active = parsed.data.is_active;
 
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No changes requested" }, { status: 400 });
+    }
+
     const { data: updated, error } = await guard.supabase
       .from("products")
       .update(updates)
@@ -56,10 +60,14 @@ export async function PATCH(
       .single();
 
     if (error || !updated) {
+      console.error("[admin/products] Update failed:", {
+        targetId: id,
+        code: error?.code ?? null,
+      });
       return NextResponse.json({ error: "Failed to update product" }, { status: 500 });
     }
 
-    await guard.supabase.from("audit_logs").insert({
+    const { error: auditErr } = await guard.supabase.from("audit_logs").insert({
       actor_id: guard.userId,
       action: "product.update",
       target_type: "product",
@@ -67,13 +75,25 @@ export async function PATCH(
       metadata: updates,
     });
 
+    if (auditErr) {
+      console.error("[admin/products] Audit log insert failed:", {
+        action: "product.update",
+        targetId: id,
+        code: auditErr.code ?? null,
+      });
+    }
+
     await invalidateCatalogCache();
 
     return NextResponse.json({
       product: normalizeProductRow(updated as Record<string, unknown>),
+      auditLogged: !auditErr,
+      ...(auditErr
+        ? { auditWarning: "Product updated, but the audit log entry failed to record." }
+        : {}),
     });
   } catch (err) {
-    console.error("Admin product PATCH error:", err);
+    console.error("[admin/products] PATCH error:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json({ error: "Failed to update product" }, { status: 500 });
   }
 }
@@ -100,10 +120,14 @@ export async function DELETE(
       .single();
 
     if (error || !updated) {
+      console.error("[admin/products] Deactivate failed:", {
+        targetId: id,
+        code: error?.code ?? null,
+      });
       return NextResponse.json({ error: "Failed to deactivate product" }, { status: 500 });
     }
 
-    await guard.supabase.from("audit_logs").insert({
+    const { error: auditErr } = await guard.supabase.from("audit_logs").insert({
       actor_id: guard.userId,
       action: "product.deactivate",
       target_type: "product",
@@ -111,11 +135,26 @@ export async function DELETE(
       metadata: { is_available: false, is_active: false },
     });
 
+    if (auditErr) {
+      console.error("[admin/products] Audit log insert failed:", {
+        action: "product.deactivate",
+        targetId: id,
+        code: auditErr.code ?? null,
+      });
+    }
+
     await invalidateCatalogCache();
 
-    return NextResponse.json({ deactivated: true, id });
+    return NextResponse.json({
+      deactivated: true,
+      id,
+      auditLogged: !auditErr,
+      ...(auditErr
+        ? { auditWarning: "Product deactivated, but the audit log entry failed to record." }
+        : {}),
+    });
   } catch (err) {
-    console.error("Admin product DELETE error:", err);
+    console.error("[admin/products] DELETE error:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json({ error: "Failed to deactivate product" }, { status: 500 });
   }
 }

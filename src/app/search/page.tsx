@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { Search, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 import { ProductCard } from "@/components/product/ProductCard";
 import { CATEGORIES, OCCASIONS, GENDERS } from "@/lib/constants";
-import { recordSearchQuery } from "@/lib/user-tracker";
+import { recordSearchQuery } from "@/lib/tracking-client";
 import type { Product } from "@/types";
 
 function SearchContent() {
@@ -19,15 +19,30 @@ function SearchContent() {
   const selectedSort = searchParams.get("sort") || "relevance";
   const currentPage = Math.max(1, Number(searchParams.get("page") || "1") || 1);
 
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (selectedCategory && selectedCategory !== "All") params.set("category", selectedCategory);
+  if (selectedGender && selectedGender !== "All") params.set("gender", selectedGender);
+  if (selectedOccasion && selectedOccasion !== "All") params.set("occasion", selectedOccasion);
+  if (selectedSort) params.set("sort", selectedSort);
+  params.set("page", String(currentPage));
+  params.set("limit", "20");
+  const requestKey = params.toString();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = loadedKey !== requestKey;
   const [searchInput, setSearchInput] = useState(query);
+  const [prevQuery, setPrevQuery] = useState(query);
+  if (query !== prevQuery) {
+    setPrevQuery(query);
+    setSearchInput(query);
+  }
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    setSearchInput(query);
     if (query) {
       recordSearchQuery(query);
     }
@@ -35,18 +50,8 @@ function SearchContent() {
 
   useEffect(() => {
     let isCurrent = true;
-    setLoading(true);
 
-    const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    if (selectedCategory && selectedCategory !== "All") params.set("category", selectedCategory);
-    if (selectedGender && selectedGender !== "All") params.set("gender", selectedGender);
-    if (selectedOccasion && selectedOccasion !== "All") params.set("occasion", selectedOccasion);
-    if (selectedSort) params.set("sort", selectedSort);
-    params.set("page", String(currentPage));
-    params.set("limit", "20");
-
-    fetch(`/api/search?${params.toString()}`)
+    fetch(`/api/search?${requestKey}`)
       .then((res) => res.json())
       .then((data) => {
         if (isCurrent && data.products) {
@@ -57,13 +62,13 @@ function SearchContent() {
       })
       .catch((err) => console.error("Fetch products error:", err))
       .finally(() => {
-        if (isCurrent) setLoading(false);
+        if (isCurrent) setLoadedKey(requestKey);
       });
 
     return () => {
       isCurrent = false;
     };
-  }, [query, selectedCategory, selectedGender, selectedOccasion, selectedSort, currentPage]);
+  }, [requestKey]);
 
   const updateParam = (key: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -132,11 +137,10 @@ function SearchContent() {
             <button
               key={cat}
               onClick={() => updateParam("category", cat)}
-              className={`px-3 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap ${
-                isActive
-                  ? "bg-[#141414] text-white font-medium"
-                  : "bg-white border border-[#E8E4DD] text-[#736D66] hover:text-[#141414]"
-              }`}
+              className={`px-3 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap ${isActive
+                ? "bg-[#141414] text-white font-medium"
+                : "bg-white border border-[#E8E4DD] text-[#736D66] hover:text-[#141414]"
+                }`}
             >
               {cat}
             </button>
@@ -145,30 +149,30 @@ function SearchContent() {
       </div>
 
       {/* Secondary filter options (Gender & Occasions) */}
-      <div className="py-3 flex flex-wrap items-center gap-3 text-xs text-[#736D66]">
+      <div className="py-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[#736D66]">
         <span className="font-medium text-[#141414]">Gender:</span>
         {["All", ...GENDERS].map((g) => (
           <button
             key={g}
+            type="button"
             onClick={() => updateParam("gender", g)}
-            className={`hover:text-[#141414] transition-colors ${
-              selectedGender === g ? "text-[#141414] font-medium underline underline-offset-4" : ""
-            }`}
+            className={`hover:text-[#141414] transition-colors py-1 ${selectedGender === g ? "text-[#141414] font-medium underline underline-offset-4" : ""
+              }`}
           >
             {g}
           </button>
         ))}
 
-        <span className="mx-2 text-[#E8E4DD]">|</span>
+        <span className="hidden sm:inline mx-1 text-[#E8E4DD]">|</span>
 
-        <span className="font-medium text-[#141414]">Occasion:</span>
+        <span className="font-medium text-[#141414] w-full sm:w-auto">Occasion:</span>
         {["All", ...OCCASIONS].map((occ) => (
           <button
             key={occ}
+            type="button"
             onClick={() => updateParam("occasion", occ)}
-            className={`hover:text-[#141414] transition-colors ${
-              selectedOccasion === occ ? "text-[#141414] font-medium underline underline-offset-4" : ""
-            }`}
+            className={`hover:text-[#141414] transition-colors py-1 ${selectedOccasion === occ ? "text-[#141414] font-medium underline underline-offset-4" : ""
+              }`}
           >
             {occ}
           </button>

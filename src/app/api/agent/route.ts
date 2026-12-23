@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
 import { runFashionAgent, type AgentHistoryTurn } from "@/lib/ai/agent";
 import { logAiUsage } from "@/lib/ai/usage-logger";
+import { getSafeErrorLogFields } from "@/lib/ai/error-log";
 import { UUID_REGEX } from "@/lib/catalog/repository";
 import type { UserPreferences } from "@/types";
 
@@ -25,7 +26,7 @@ const agentRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const startMs = Date.now();
-  const modelName = process.env.NEXT_PUBLIC_GROQ_MODEL || "llama-3.3-70b-versatile";
+  const modelName = process.env.NEXT_PUBLIC_GROQ_MODEL || "openai/gpt-oss-120b";
 
   try {
     const rateLimit = await checkAiRateLimit(req, "ai_agent");
@@ -181,7 +182,7 @@ export async function POST(req: NextRequest) {
       usedFallback: result.usedFallback,
     });
   } catch (err) {
-    console.error("Agent API error:", err);
+    console.error("[agent] API error:", getSafeErrorLogFields(err));
     await logAiUsage({
       endpoint: "/api/agent",
       model: modelName,

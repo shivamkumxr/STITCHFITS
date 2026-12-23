@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { CardImageSwap } from "@/components/ui/CardImageSwap";
-import { ALL_CURATED_LOOKS, type CuratedLook } from "@/lib/data/looks-data";
+import type { CuratedLook } from "@/lib/data/looks-data";
 import { LookBuyModal } from "@/components/looks/LookBuyModal";
-import { recordProductSelection, recordAffiliateClick } from "@/lib/user-tracker";
-import type { Product } from "@/types";
+import { recordProductSelection, recordAffiliateClick } from "@/lib/tracking-client";
 
 export function ShopTheLookSection({ looks: providedLooks }: { looks?: CuratedLook[] }) {
   const [activeBuyLook, setActiveBuyLook] = useState<CuratedLook | null>(null);
@@ -34,7 +32,7 @@ export function ShopTheLookSection({ looks: providedLooks }: { looks?: CuratedLo
     setActiveBuyLook(look);
   };
 
-  const looks = (providedLooks && providedLooks.length > 0 ? providedLooks : ALL_CURATED_LOOKS).slice(0, 5);
+  const looks = (providedLooks && providedLooks.length > 0 ? providedLooks : []).slice(0, 5);
 
   return (
     <section className="site-container w-full">
@@ -98,20 +96,20 @@ export function ShopTheLookSection({ looks: providedLooks }: { looks?: CuratedLo
                 </p>
 
                 {/* Bottom Bar: Pinned Dual Actions (Try look & Buy now) */}
-                <div className="mt-auto pt-3 border-t border-[#E8E4DD] grid grid-cols-2 gap-2">
+                <div className="mt-auto pt-3 border-t border-[#E8E4DD] grid grid-cols-2 gap-1.5 sm:gap-2">
                   <Link
                     href={`/looks/${look.id}?try=true`}
-                    className="flex items-center justify-center py-2 px-2 bg-white hover:bg-[#FAFAF9] border border-[#141414] text-[#141414] text-[11px] sm:text-xs font-medium rounded-lg text-center transition-colors"
+                    className="flex items-center justify-center py-2 px-1.5 sm:px-2 bg-white hover:bg-[#FAFAF9] border border-[#141414] text-[#141414] text-[11px] sm:text-xs font-medium rounded-lg text-center transition-colors whitespace-nowrap"
                   >
                     Try look
                   </Link>
                   <button
                     type="button"
                     onClick={(e) => handleBuyNow(e, look as CuratedLook)}
-                    className="flex items-center justify-center gap-1 py-2 px-2 bg-[#141414] hover:bg-[#2A2A2A] text-white text-[11px] sm:text-xs font-medium rounded-lg text-center transition-colors shadow-xs group/btn"
+                    className="flex items-center justify-center gap-1 py-2 px-1.5 sm:px-2 bg-[#141414] hover:bg-[#2A2A2A] text-white text-[11px] sm:text-xs font-medium rounded-lg text-center transition-colors shadow-xs group/btn whitespace-nowrap"
                   >
                     <span>Buy now</span>
-                    <ExternalLink className="w-3 h-3 text-[#A09B96] group-hover/btn:text-white transition-colors" />
+                    <ExternalLink className="w-3 h-3 text-[#A09B96] group-hover/btn:text-white transition-colors flex-shrink-0" />
                   </button>
                 </div>
               </div>

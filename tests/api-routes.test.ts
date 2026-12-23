@@ -199,6 +199,7 @@ describe("API routes", () => {
         body: JSON.stringify({
           productId: "prod-1",
           inputImageUrl: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f",
+          consentAccepted: true,
         }),
       });
       const res = await tryOnPost(req);
@@ -231,6 +232,7 @@ describe("API routes", () => {
         body: JSON.stringify({
           productId: "prod-1",
           inputImageUrl: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f",
+          consentAccepted: true,
         }),
       });
       const res = await tryOnPost(req);
@@ -248,6 +250,7 @@ describe("API routes", () => {
         body: JSON.stringify({
           productId: "prod-1",
           inputImageUrl: "data:image/png;base64,iVBORw0KGgo=",
+          consentAccepted: true,
         }),
       });
       const res = await tryOnPost(req);

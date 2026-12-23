@@ -29,16 +29,24 @@ export default function LooksArchivePage() {
   ];
 
   useEffect(() => {
-    setPersonalizedLooks(getPersonalizedLooks());
     let active = true;
+    let receivedRemote = false;
+
+    Promise.resolve().then(() => {
+      if (active && !receivedRemote) {
+        setPersonalizedLooks(getPersonalizedLooks());
+      }
+    });
+
     fetch("/api/looks")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && Array.isArray(data?.looks) && data.looks.length > 0) {
+          receivedRemote = true;
           setPersonalizedLooks(getPersonalizedLooks(undefined, data.looks));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -88,11 +96,10 @@ export default function LooksArchivePage() {
             key={key}
             type="button"
             onClick={() => setSelectedOccasion(key)}
-            className={`px-4 py-2 rounded-full text-xs font-medium transition-colors flex-shrink-0 ${
-              selectedOccasion === key
-                ? "bg-[#141414] text-white"
-                : "bg-[#FAFAF9] text-[#736D66] hover:text-[#141414] border border-[#E8E4DD]"
-            }`}
+            className={`px-4 py-2 rounded-full text-xs font-medium transition-colors flex-shrink-0 ${selectedOccasion === key
+              ? "bg-[#141414] text-white"
+              : "bg-[#FAFAF9] text-[#736D66] hover:text-[#141414] border border-[#E8E4DD]"
+              }`}
           >
             {label}
           </button>
@@ -101,7 +108,7 @@ export default function LooksArchivePage() {
 
       {/* Looks Grid — 2 columns on mobile, 3 on tablet, 4 on desktop, 5 on wide screens */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
-        {filteredLooks.map(({ look, matchPercentage, matchReason }) => {
+        {filteredLooks.map(({ look }) => {
           const totalPaise = look.items.reduce((acc, item) => acc + item.product.price, 0);
 
           return (
@@ -141,20 +148,20 @@ export default function LooksArchivePage() {
                 </p>
 
                 {/* Buttons pinned to bottom */}
-                <div className="mt-auto pt-3 border-t border-[#E8E4DD] grid grid-cols-2 gap-2">
+                <div className="mt-auto pt-3 border-t border-[#E8E4DD] grid grid-cols-2 gap-1.5 sm:gap-2">
                   <Link
                     href={`/looks/${look.id}?try=true`}
-                    className="flex items-center justify-center py-2 px-2.5 bg-white hover:bg-[#FAFAF9] border border-[#141414] text-[#141414] text-[11px] sm:text-xs font-medium rounded-lg transition-colors text-center"
+                    className="flex items-center justify-center py-2 px-1.5 sm:px-2.5 bg-white hover:bg-[#FAFAF9] border border-[#141414] text-[#141414] text-[11px] sm:text-xs font-medium rounded-lg transition-colors text-center whitespace-nowrap"
                   >
                     Try look
                   </Link>
                   <button
                     type="button"
                     onClick={(e) => handleBuyNow(e, look)}
-                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-[#141414] hover:bg-[#2A2A2A] text-white text-[11px] sm:text-xs font-medium rounded-lg transition-colors shadow-xs group/btn"
+                    className="flex items-center justify-center gap-1 py-2 px-1.5 sm:px-2.5 bg-[#141414] hover:bg-[#2A2A2A] text-white text-[11px] sm:text-xs font-medium rounded-lg transition-colors shadow-xs group/btn whitespace-nowrap"
                   >
                     <span>Buy now</span>
-                    <ExternalLink className="w-3 h-3 text-[#A09B96] group-hover/btn:text-white transition-colors" />
+                    <ExternalLink className="w-3 h-3 text-[#A09B96] group-hover/btn:text-white transition-colors flex-shrink-0" />
                   </button>
                 </div>
               </div>

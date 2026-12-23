@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatPrice, getSafeExternalUrl } from "@/lib/utils";
 import type { Product } from "@/types";
 
@@ -18,6 +19,8 @@ interface StylistResultsProps {
 }
 
 export function StylistResults({ recommendations, onRetake }: StylistResultsProps) {
+  const router = useRouter();
+
   const handleAddToBag = (rec: StylistRecommendation) => {
     const rawUrl =
       rec.product.availablePlatforms?.[0]?.affiliateUrl || rec.product.affiliate_link;
@@ -26,7 +29,7 @@ export function StylistResults({ recommendations, onRetake }: StylistResultsProp
     if (safeUrl) {
       window.open(safeUrl, "_blank", "noopener,noreferrer,sponsored");
     } else {
-      window.location.href = `/product/${rec.product.id}`;
+      router.push(`/product/${rec.product.id}`);
     }
   };
 
@@ -113,6 +116,7 @@ export function StylistResults({ recommendations, onRetake }: StylistResultsProp
               <div className="mt-4 pt-3 border-t border-[#F4F2EE] grid grid-cols-2 gap-2">
                 <Link
                   href={`/try-on?productId=${prod.id}`}
+                  prefetch={false}
                   className="py-2.5 px-3 text-center text-xs font-medium rounded-lg border border-[#E8E4DD] hover:border-[#141414] bg-white text-[#141414] transition-colors"
                 >
                   Try on

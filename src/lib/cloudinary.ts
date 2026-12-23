@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from "cloudinary";
 import crypto from "crypto";
 import { detectImageMimeFromBuffer } from "@/lib/vton/image-validation";
+import { cleanEnv } from "@/lib/utils";
 
 export const CLOUDINARY_FOLDERS = {
   PRODUCTS: "stitchfits/products",
@@ -19,10 +20,6 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 ] as const;
 
 export const MAX_IMAGE_FILE_BYTES = 10 * 1024 * 1024; // 10MB
-
-function cleanEnv(value?: string): string {
-  return (value?.trim() || "").replace(/^["']|["']$/g, "").trim();
-}
 
 export function isCloudinaryConfigured(): boolean {
   const cloudName = cleanEnv(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
@@ -185,6 +182,8 @@ export function getSignedPrivateImageUrl(
     sign_url: true,
     secure: true,
     expires_at: expiresAt,
+    fetch_format: "auto",
+    quality: "auto",
   });
 }
 

@@ -4,7 +4,7 @@ import { use, useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import { formatPrice, getSafeExternalUrl } from "@/lib/utils";
 import { ALL_CURATED_LOOKS, type CuratedLook } from "@/lib/data/looks-data";
 import { LookBuyModal } from "@/components/looks/LookBuyModal";
@@ -16,7 +16,6 @@ import {
   recordTimeSpent,
 } from "@/lib/user-tracker";
 import { VirtualTryOnPanel } from "@/components/try-on/VirtualTryOnPanel";
-import type { Product } from "@/types";
 
 interface LookDetailPageProps {
   params: Promise<{ id: string }>;
@@ -43,6 +42,13 @@ function LookDetailContent({ lookId }: { lookId: string }) {
 
   const [look, setLook] = useState<CuratedLook | null>(null);
   const [showTryOn, setShowTryOn] = useState(shouldTryOn);
+  const [prevShouldTryOn, setPrevShouldTryOn] = useState(shouldTryOn);
+  if (shouldTryOn !== prevShouldTryOn) {
+    setPrevShouldTryOn(shouldTryOn);
+    if (shouldTryOn) {
+      setShowTryOn(true);
+    }
+  }
   const [relatedLooks, setRelatedLooks] = useState<PersonalizedLookItem[]>([]);
   const [activeBuyLook, setActiveBuyLook] = useState<CuratedLook | null>(null);
   const tryOnSectionRef = useRef<HTMLDivElement>(null);
@@ -91,18 +97,18 @@ function LookDetailContent({ lookId }: { lookId: string }) {
     };
   }, [lookId]);
 
+  useEffect(() => {
+    if (shouldTryOn) {
+      const t = setTimeout(() => {
+        tryOnSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 250);
+      return () => clearTimeout(t);
+    }
+  }, [shouldTryOn]);
+
   if (isMissing) {
     notFound();
   }
-
-  useEffect(() => {
-    if (shouldTryOn) {
-      setShowTryOn(true);
-      setTimeout(() => {
-        tryOnSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 250);
-    }
-  }, [shouldTryOn]);
 
   if (!look) {
     return (
@@ -268,7 +274,7 @@ function LookDetailContent({ lookId }: { lookId: string }) {
                       <div className="flex items-center gap-3.5 min-w-0">
                         <Link
                           href={`/product/${item.product.id}`}
-                          className="relative w-14 h-18 rounded-lg overflow-hidden bg-[#FAFAF9] border border-[#E8E4DD] flex-shrink-0"
+                          className="relative w-14 h-[72px] rounded-lg overflow-hidden bg-[#FAFAF9] border border-[#E8E4DD] flex-shrink-0"
                         >
                           <Image
                             src={item.product.thumbnail_url || item.product.image_urls[0]}
@@ -426,7 +432,7 @@ function LookDetailContent({ lookId }: { lookId: string }) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {relatedLooks.slice(0, 3).map(({ look: relLook, matchPercentage, matchReason }) => {
+            {relatedLooks.slice(0, 3).map(({ look: relLook }) => {
               const relTotalPaise = relLook.items.reduce(
                 (acc, item) => acc + item.product.price,
                 0

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { CuratedLook } from "@/lib/data/looks-data";
 import { BeforeAfterSlider } from "@/components/try-on/BeforeAfterSlider";
+import { detectGarmentPhotoType } from "@/lib/vton/capabilities";
 import type { Product } from "@/types";
 
 interface VirtualTryOnPanelProps {
@@ -59,6 +60,71 @@ interface HistoryItem {
 const MAX_BYTES = 10 * 1024 * 1024;
 const MIN_DIM = 256;
 const MAX_DIM = 4096;
+const PREPROCESS_MAX_SIDE = 1024;
+
+interface PreprocessedImage {
+  blob: Blob;
+  dataUrl: string;
+  width: number;
+  height: number;
+  mimeType: "image/jpeg";
+}
+
+/**
+ * Browser-side EXIF auto-orientation, transparent-background flattening (#FFFFFF),
+ * and aspect-ratio-preserving resize (max 1024px) to improve FASHN VTON v1.5 accuracy
+ * and avoid Vercel's 4.5MB serverless request body limit.
+ */
+async function preprocessPersonImage(selected: File): Promise<PreprocessedImage> {
+  if (typeof window === "undefined" || typeof createImageBitmap !== "function") {
+    throw new Error("Preprocess unavailable");
+  }
+  const bitmap = await createImageBitmap(selected, { imageOrientation: "from-image" });
+  try {
+    const srcW = bitmap.width;
+    const srcH = bitmap.height;
+    const scale = Math.min(1, PREPROCESS_MAX_SIDE / Math.max(srcW, srcH));
+    const targetW = Math.max(1, Math.round(srcW * scale));
+    const targetH = Math.max(1, Math.round(srcH * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas context unavailable");
+
+    // Flatten transparent PNGs onto clean neutral white so RGB conversion never produces black edges
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Image encoding failed"))),
+        "image/jpeg",
+        0.9
+      );
+    });
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    return {
+      blob,
+      dataUrl,
+      width: targetW,
+      height: targetH,
+      mimeType: "image/jpeg",
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
+function inferDownloadExtension(url: string): string {
+  const lower = url.toLowerCase();
+  if (lower.startsWith("data:image/png") || /\.png(\?|$)/.test(lower)) return "png";
+  if (lower.startsWith("data:image/jpeg") || /\.jpe?g(\?|$)/.test(lower)) return "jpg";
+  if (lower.startsWith("data:image/webp") || /\.webp(\?|$)/.test(lower)) return "webp";
+  return "png";
+}
 
 export function VirtualTryOnPanel({
   look,
@@ -66,14 +132,30 @@ export function VirtualTryOnPanel({
   onTryAnotherProduct,
 }: VirtualTryOnPanelProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [processedBlob, setProcessedBlob] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [photoDims, setPhotoDims] = useState<{ width: number; height: number } | null>(null);
+  const [framingWarning, setFramingWarning] = useState<string | null>(null);
   const [base64Image, setBase64Image] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  const initialGarmentImg = product?.thumbnail_url || product?.image_urls?.[0] || "";
+  const detectedPhotoType = detectGarmentPhotoType(
+    initialGarmentImg,
+    product?.tags,
+    product?.title
+  );
+
   // Generation settings mapped to documented FASHN VTON v1.5 parameters
+  const garmentKey = `${product?.id ?? ""}|${initialGarmentImg}|${(product?.tags ?? []).join(",")}|${product?.title ?? ""}`;
+  const [prevGarmentKey, setPrevGarmentKey] = useState(garmentKey);
   const [category, setCategory] = useState<FashnCategoryOption>("auto");
-  const [garmentPhotoType, setGarmentPhotoType] = useState<FashnPhotoTypeOption>("model");
+  const [garmentPhotoType, setGarmentPhotoType] =
+    useState<FashnPhotoTypeOption>(detectedPhotoType);
+  if (garmentKey !== prevGarmentKey) {
+    setPrevGarmentKey(garmentKey);
+    setGarmentPhotoType(detectedPhotoType);
+  }
   const [preservePose, setPreservePose] = useState(true);
   const [numTimesteps, setNumTimesteps] = useState<number>(30);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -135,12 +217,39 @@ export function VirtualTryOnPanel({
   };
 
   useEffect(() => {
-    refreshQuotaAndHistory();
-    return () => stopTimers();
+    let cancelled = false;
+    fetch("/api/try-on")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setQuota({
+          providerConfigured: Boolean(data.providerConfigured),
+          dailyLimit: Number(data.dailyLimit || 20),
+          usedToday: Number(data.usedToday || 0),
+          remainingToday: Number(data.remainingToday ?? 20),
+          resetAt: data.resetAt,
+        });
+        if (Array.isArray(data.history)) {
+          setHistory(
+            data.history.filter(
+              (h: HistoryItem) => h.status === "completed" && Boolean(h.result_image_url)
+            )
+          );
+        }
+      })
+      .catch(() => {
+        // Silent for unauthenticated/offline views
+      });
+
+    return () => {
+      cancelled = true;
+      stopTimers();
+    };
   }, []);
 
   const validateAndLoadFile = (selected: File) => {
     setErrorMsg(null);
+    setFramingWarning(null);
 
     if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(selected.type)) {
       setErrorMsg("Unsupported file format. Please upload a JPG, JPEG, PNG, or WEBP photo.");
@@ -154,7 +263,7 @@ export function VirtualTryOnPanel({
 
     const objectUrl = URL.createObjectURL(selected);
     const probeImg = new window.Image();
-    probeImg.onload = () => {
+    probeImg.onload = async () => {
       const w = probeImg.naturalWidth;
       const h = probeImg.naturalHeight;
       if (w < MIN_DIM || h < MIN_DIM) {
@@ -173,17 +282,37 @@ export function VirtualTryOnPanel({
       }
 
       setFile(selected);
-      setPhotoDims({ width: w, height: h });
-      setPreview(objectUrl);
       setResultImage(null);
       setJobId(null);
       setJobStatus("idle");
 
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setBase64Image(reader.result as string);
-      };
-      reader.readAsDataURL(selected);
+      try {
+        const processed = await preprocessPersonImage(selected);
+        URL.revokeObjectURL(objectUrl);
+        setProcessedBlob(processed.blob);
+        setPhotoDims({ width: processed.width, height: processed.height });
+        setPreview(processed.dataUrl);
+        setBase64Image(processed.dataUrl);
+        if (processed.width > processed.height * 1.15) {
+          setFramingWarning(
+            "Tip: This is a landscape photo. Vertical portrait framing (2:3 or 3:4) produces much more accurate garment fit in FASHN VTON v1.5."
+          );
+        }
+      } catch {
+        setProcessedBlob(null);
+        setPhotoDims({ width: w, height: h });
+        setPreview(objectUrl);
+        if (w > h * 1.15) {
+          setFramingWarning(
+            "Tip: This is a landscape photo. Vertical portrait framing (2:3 or 3:4) produces much more accurate garment fit in FASHN VTON v1.5."
+          );
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setBase64Image(reader.result as string);
+        };
+        reader.readAsDataURL(selected);
+      }
     };
     probeImg.onerror = () => {
       URL.revokeObjectURL(objectUrl);
@@ -199,8 +328,10 @@ export function VirtualTryOnPanel({
 
   const handleClearUploadedPhoto = () => {
     setFile(null);
+    setProcessedBlob(null);
     setPreview(null);
     setPhotoDims(null);
+    setFramingWarning(null);
     setBase64Image(null);
     setResultImage(null);
     setJobStatus("idle");
@@ -288,7 +419,57 @@ export function VirtualTryOnPanel({
     }, 1000);
 
     try {
-      const inputImageUrl = base64Image || "";
+      let inputImageUrl = base64Image || "";
+      let inputPublicId: string | undefined;
+
+      // Prefer direct authenticated Cloudinary upload to bypass Vercel's 4.5MB JSON payload limit
+      const uploadCandidate = processedBlob || file;
+      if (uploadCandidate) {
+        try {
+          const sigRes = await fetch("/api/media/signature", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              folder: "stitchfits/user-uploads",
+              mimeType: uploadCandidate.type || "image/jpeg",
+              fileSizeBytes: uploadCandidate.size,
+            }),
+          });
+          if (sigRes.ok) {
+            const sig = (await sigRes.json()) as {
+              apiKey: string;
+              timestamp: number;
+              signature: string;
+              folder: string;
+              publicId: string;
+              deliveryType: string;
+              uploadUrl: string;
+            };
+            const form = new FormData();
+            form.append("file", uploadCandidate, "person.jpg");
+            form.append("api_key", sig.apiKey);
+            form.append("timestamp", String(sig.timestamp));
+            form.append("signature", sig.signature);
+            form.append("folder", sig.folder);
+            form.append("public_id", sig.publicId);
+            form.append("type", sig.deliveryType);
+
+            const cldRes = await fetch(sig.uploadUrl, { method: "POST", body: form });
+            if (cldRes.ok) {
+              const cldJson = (await cldRes.json()) as {
+                secure_url?: string;
+                public_id?: string;
+              };
+              if (cldJson.secure_url && cldJson.public_id) {
+                inputImageUrl = cldJson.secure_url;
+                inputPublicId = cldJson.public_id;
+              }
+            }
+          }
+        } catch {
+          // Graceful fallback to preprocessed JPEG data URL
+        }
+      }
 
       setJobStatus("processing");
 
@@ -298,6 +479,7 @@ export function VirtualTryOnPanel({
         body: JSON.stringify({
           productId: product.id,
           inputImageUrl,
+          ...(inputPublicId ? { inputPublicId } : {}),
           category,
           garmentPhotoType,
           numTimesteps,
@@ -360,9 +542,10 @@ export function VirtualTryOnPanel({
       const res = await fetch(resultImage);
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
+      const ext = inferDownloadExtension(blob.type ? `data:${blob.type};base64,` : resultImage);
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = `stitchfits-vton-${fileSlug}.webp`;
+      a.download = `stitchfits-vton-${fileSlug}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -374,7 +557,7 @@ export function VirtualTryOnPanel({
 
   const handleDeleteJob = async (targetId: string) => {
     await fetch(`/api/try-on/${encodeURIComponent(targetId)}`, { method: "DELETE" }).catch(
-      () => {}
+      () => { }
     );
     if (targetId === jobId) {
       setJobId(null);
@@ -421,7 +604,8 @@ export function VirtualTryOnPanel({
                     src={garmentImgUrl}
                     alt={product.title}
                     fill
-                    className="object-cover"
+                    sizes="48px"
+                    className="object-contain p-0.5"
                   />
                 </div>
               )}
@@ -498,11 +682,10 @@ export function VirtualTryOnPanel({
                 if (dropped) validateAndLoadFile(dropped);
               }}
               onClick={() => fileInputRef.current?.click()}
-              className={`relative border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center bg-[#FAFAF8] cursor-pointer min-h-[260px] transition-colors ${
-                isDragging
-                  ? "border-[#141414] bg-[#F4F2EE]"
-                  : "border-[#E8E4DD] hover:border-[#141414]"
-              }`}
+              className={`relative border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center bg-[#FAFAF8] cursor-pointer min-h-[260px] transition-colors ${isDragging
+                ? "border-[#141414] bg-[#F4F2EE]"
+                : "border-[#E8E4DD] hover:border-[#141414]"
+                }`}
             >
               {preview ? (
                 <div className="space-y-2 w-full">
@@ -511,12 +694,18 @@ export function VirtualTryOnPanel({
                       src={preview}
                       alt="Uploaded portrait preview"
                       fill
+                      sizes="240px"
                       className="object-contain object-top"
                     />
                   </div>
                   {photoDims && (
                     <p className="text-[10px] font-mono text-[#736D66]">
                       {photoDims.width}×{photoDims.height}px · Ready for FASHN VTON v1.5
+                    </p>
+                  )}
+                  {framingWarning && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 text-left">
+                      {framingWarning}
                     </p>
                   )}
                 </div>
@@ -545,6 +734,38 @@ export function VirtualTryOnPanel({
               <p className="font-medium text-[#141414]">Photo Guidelines for Best Accuracy:</p>
               <p>• Stand upright facing the camera in clear lighting with minimal obstructions.</p>
               <p>• Include shoulders down to knees/ankles for tops, bottoms, and dresses.</p>
+            </div>
+
+            {/* Visible Garment Shot Type Selector (directly affects FASHN accuracy) */}
+            <div className="p-3 rounded-xl bg-white border border-[#E8E4DD] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#141414]">
+                  Garment Photo Type
+                </span>
+                <span className="text-[10px] text-[#736D66]">
+                  Auto-detected: {detectedPhotoType === "flat-lay" ? "Flat-lay / Hanger" : "Model-worn"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: "model", label: "Model-worn photo" },
+                    { id: "flat-lay", label: "Flat-lay / Hanger" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setGarmentPhotoType(opt.id)}
+                    className={`py-2 px-2.5 rounded-lg text-[11px] font-medium border transition-colors ${garmentPhotoType === opt.id
+                      ? "bg-[#141414] text-white border-[#141414]"
+                      : "bg-[#FAFAF8] text-[#141414] border-[#E8E4DD] hover:border-[#141414]"
+                      }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Supported FASHN VTON v1.5 Parameters */}
@@ -580,11 +801,10 @@ export function VirtualTryOnPanel({
                           key={opt.id}
                           type="button"
                           onClick={() => setCategory(opt.id)}
-                          className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition-colors ${
-                            category === opt.id
-                              ? "bg-[#141414] text-white border-[#141414]"
-                              : "bg-[#FAFAF8] text-[#141414] border-[#E8E4DD] hover:border-[#141414]"
-                          }`}
+                          className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition-colors ${category === opt.id
+                            ? "bg-[#141414] text-white border-[#141414]"
+                            : "bg-[#FAFAF8] text-[#141414] border-[#E8E4DD] hover:border-[#141414]"
+                            }`}
                         >
                           {opt.label}
                         </button>
@@ -672,18 +892,16 @@ export function VirtualTryOnPanel({
                   <button
                     type="button"
                     onClick={() => setViewMode("slider")}
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
-                      viewMode === "slider" ? "bg-[#141414] text-white" : "text-[#736D66]"
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors ${viewMode === "slider" ? "bg-[#141414] text-white" : "text-[#736D66]"
+                      }`}
                   >
                     Compare
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode("result")}
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
-                      viewMode === "result" ? "bg-[#141414] text-white" : "text-[#736D66]"
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors ${viewMode === "result" ? "bg-[#141414] text-white" : "text-[#736D66]"
+                      }`}
                   >
                     Result Only
                   </button>

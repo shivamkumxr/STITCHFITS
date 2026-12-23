@@ -20,7 +20,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: optionalNonEmptyString(),
   NEXT_PUBLIC_GROQ_MODEL: z.preprocess(
     emptyToUndefined,
-    z.string().min(1).default("llama-3.3-70b-versatile")
+    z.string().min(1).default("openai/gpt-oss-120b")
   ),
   GROQ_API_KEY: optionalNonEmptyString(),
   NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: optionalNonEmptyString(),

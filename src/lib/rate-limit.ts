@@ -1,6 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { NextResponse, type NextRequest } from "next/server";
+import { cleanEnv } from "@/lib/utils";
 
 export interface RateLimitResult {
   success: boolean;
@@ -20,20 +21,16 @@ const ACTION_RATE_WINDOWS: Record<string, { requests: number; window: `${number}
   media_upload: { requests: 20, window: "60 s" },
   admin_tags: { requests: 20, window: "60 s" },
   auth: { requests: 10, window: "60 s" },
+  events: { requests: 60, window: "60 s" },
 };
 
 function isProductionEnv(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
-function cleanEnv(value?: string): string | undefined {
-  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
-  return cleaned || undefined;
-}
-
 function getRateLimiter(actionKey: string): Ratelimit | null {
-  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
-  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) || undefined;
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) || undefined;
 
   if (
     !url ||
@@ -139,6 +136,104 @@ export async function checkAiRateLimit(
     return {
       success: true,
       remaining: 15,
+      reset: 0,
+      reason: "backend_error",
+    };
+  }
+}
+
+const MAX_AUTH_FALLBACK_KEYS = 5_000;
+const AUTH_FALLBACK_WINDOW_MS = 60_000;
+const AUTH_FALLBACK_LIMIT = 10;
+const authFallbackBuckets = new Map<string, number[]>();
+
+function checkInMemoryAuthFallback(key: string): RateLimitResult {
+  const now = Date.now();
+  const windowStart = now - AUTH_FALLBACK_WINDOW_MS;
+
+  if (authFallbackBuckets.size > MAX_AUTH_FALLBACK_KEYS) {
+    for (const [k, timestamps] of authFallbackBuckets.entries()) {
+      const fresh = timestamps.filter((t) => t > windowStart);
+      if (fresh.length === 0) authFallbackBuckets.delete(k);
+      else authFallbackBuckets.set(k, fresh);
+    }
+    if (authFallbackBuckets.size > MAX_AUTH_FALLBACK_KEYS) {
+      const oldestKey = authFallbackBuckets.keys().next().value;
+      if (oldestKey) authFallbackBuckets.delete(oldestKey);
+    }
+  }
+
+  const hits = (authFallbackBuckets.get(key) || []).filter((t) => t > windowStart);
+  if (hits.length >= AUTH_FALLBACK_LIMIT) {
+    const oldest = hits[0] ?? now;
+    authFallbackBuckets.set(key, hits);
+    return {
+      success: false,
+      remaining: 0,
+      reset: oldest + AUTH_FALLBACK_WINDOW_MS,
+      reason: "rate_limited",
+    };
+  }
+
+  hits.push(now);
+  authFallbackBuckets.set(key, hits);
+  return {
+    success: true,
+    remaining: Math.max(0, AUTH_FALLBACK_LIMIT - hits.length),
+    reset: now + AUTH_FALLBACK_WINDOW_MS,
+  };
+}
+
+export async function checkAuthRateLimitByIp(
+  ipAddress: string,
+  actionKey = "auth"
+): Promise<RateLimitResult> {
+  const safeIp = ipAddress.trim().slice(0, 80) || "unknown";
+  const bucketKey = `${actionKey}:${safeIp}`;
+  const isProd = isProductionEnv();
+  const limiter = getRateLimiter(actionKey);
+
+  if (!limiter) {
+    if (isProd) {
+      console.warn(
+        `[rate-limit] Upstash Redis unconfigured in production for "${actionKey}"; enforcing bounded in-memory fallback.`
+      );
+      return checkInMemoryAuthFallback(bucketKey);
+    }
+    return {
+      success: true,
+      remaining: AUTH_FALLBACK_LIMIT,
+      reset: 0,
+      reason: "unconfigured",
+    };
+  }
+
+  try {
+    const result = await limiter.limit(bucketKey);
+    if (!result.success) {
+      return {
+        success: false,
+        remaining: result.remaining,
+        reset: result.reset,
+        reason: "rate_limited",
+      };
+    }
+    return {
+      success: true,
+      remaining: result.remaining,
+      reset: result.reset,
+    };
+  } catch (err) {
+    if (isProd) {
+      console.warn(
+        `[rate-limit] Upstash Redis unavailable in production for "${actionKey}"; enforcing bounded in-memory fallback:`,
+        err instanceof Error ? err.message : "unknown"
+      );
+      return checkInMemoryAuthFallback(bucketKey);
+    }
+    return {
+      success: true,
+      remaining: AUTH_FALLBACK_LIMIT,
       reset: 0,
       reason: "backend_error",
     };

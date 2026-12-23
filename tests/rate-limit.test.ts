@@ -19,7 +19,11 @@ vi.mock("@upstash/ratelimit", () => {
   return { Ratelimit: MockRatelimit };
 });
 
-import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
+import {
+  checkAiRateLimit,
+  checkAuthRateLimitByIp,
+  createRateLimitErrorResponse,
+} from "@/lib/rate-limit";
 
 function makeReq(ip = "203.0.113.1"): NextRequest {
   return new NextRequest("http://localhost:3000/api/stylist", {
@@ -105,5 +109,25 @@ describe("rate-limit", () => {
     const httpRes = createRateLimitErrorResponse(res);
     expect(httpRes.status).toBe(429);
     expect(httpRes.headers.get("Retry-After")).toBeTruthy();
+  });
+
+  it("enforces bounded in-memory auth fallback in production when Redis is unconfigured", async () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: "production",
+      UPSTASH_REDIS_REST_URL: "",
+      UPSTASH_REDIS_REST_TOKEN: "",
+    };
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ip = "198.51.100.77";
+
+    for (let i = 0; i < 10; i++) {
+      const allowed = await checkAuthRateLimitByIp(ip, "auth");
+      expect(allowed.success).toBe(true);
+    }
+    const blocked = await checkAuthRateLimitByIp(ip, "auth");
+    expect(blocked.success).toBe(false);
+    expect(blocked.reason).toBe("rate_limited");
+    warnSpy.mockRestore();
   });
 });

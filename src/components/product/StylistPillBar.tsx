@@ -31,6 +31,7 @@ export function StylistPillBar({ productId, productTitle }: StylistPillBarProps)
         {/* Camera / Visual search pill */}
         <Link
           href={`/try-on?productId=${encodeURIComponent(productId)}`}
+          prefetch={false}
           aria-label="AI Virtual Try-On"
           className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141414] text-white text-[11px] font-medium hover:bg-[#2A2A2A] transition-colors"
         >

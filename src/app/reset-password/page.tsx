@@ -1,15 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { updatePassword } from "@/server/actions/auth";
+import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [sessionState, setSessionState] = useState<"checking" | "valid" | "expired">("checking");
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (!active) return;
+        setSessionState(data.user ? "valid" : "expired");
+      })
+      .catch(() => {
+        if (active) setSessionState("expired");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,6 +45,7 @@ export default function ResetPasswordPage() {
     setIsLoading(true);
     const formData = new FormData();
     formData.set("password", password);
+    formData.set("confirmPassword", confirmPassword);
 
     try {
       const res = await updatePassword(formData);
@@ -69,6 +89,22 @@ export default function ResetPasswordPage() {
           </p>
         </div>
 
+        {sessionState === "checking" ? (
+          <p className="text-center text-xs text-[#A09B96]">Verifying recovery session...</p>
+        ) : sessionState === "expired" ? (
+          <div className="p-5 rounded-xl border border-[#2A2A2A] bg-[#0C0C0C] text-center space-y-4">
+            <p className="text-xs text-[#F0EBE1] leading-relaxed">
+              Your password recovery session is missing or has expired. Please request a new reset link.
+            </p>
+            <Link
+              href="/forgot-password"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#F0EBE1] text-[#080808] rounded-full text-xs font-semibold tracking-[0.12em]"
+            >
+              REQUEST NEW LINK
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="border-b border-[#2A2A2A] focus-within:border-[#F0EBE1] pb-2">
             <label
@@ -119,6 +155,7 @@ export default function ResetPasswordPage() {
             {!isLoading && <ArrowRight className="w-4 h-4" />}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

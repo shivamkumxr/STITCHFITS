@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import Groq from "groq-sdk";
 import { createGroqCompletionWithFallback } from "@/lib/ai/groq-client";
+import { getSafeErrorLogFields } from "@/lib/ai/error-log";
 import { createClient } from "@/lib/supabase/server";
 import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
 import { logAiUsage } from "@/lib/ai/usage-logger";
@@ -110,13 +111,16 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ tags: tags.length > 0 ? tags : defaultTags });
     } catch (groqErr) {
-      console.warn("Groq tag generation failed or timed out, returning fallback:", groqErr);
+      console.warn("[admin/tags] Groq tag generation failed or timed out, returning fallback:", {
+        endpoint: "/api/admin/tags",
+        ...getSafeErrorLogFields(groqErr),
+      });
       return NextResponse.json({ tags: defaultTags });
     } finally {
       clearTimeout(timeoutId);
     }
   } catch (err) {
-    console.error("Admin AI tag generation error:", err);
+    console.error("[admin/tags] API error:", getSafeErrorLogFields(err));
     return NextResponse.json({ error: "Failed to generate tags" }, { status: 500 });
   }
 }

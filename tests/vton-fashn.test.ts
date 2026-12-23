@@ -9,6 +9,10 @@ import {
   detectImageMimeFromBuffer,
   validateImageBuffer,
 } from "@/lib/vton/image-validation";
+import {
+  detectGarmentPhotoType,
+  supportsVirtualTryOnCategory,
+} from "@/lib/vton/capabilities";
 
 function makeValidPngBuffer(width = 512, height = 768): Buffer {
   // Valid minimal PNG header + IHDR chunk (enough for magic-byte + dimension validation)
@@ -47,13 +51,80 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     expect(cfg.provider).toBe("fashn-hf");
   });
 
-  it("maps STITCHFITS apparel categories to documented FASHN VTON v1.5 categories", () => {
+  it("maps STITCHFITS apparel categories including Indian wear to documented FASHN VTON v1.5 categories", () => {
     expect(mapCategoryForFashn("Shirts")).toBe("tops");
     expect(mapCategoryForFashn("Outerwear")).toBe("tops");
     expect(mapCategoryForFashn("Trousers")).toBe("bottoms");
+    expect(mapCategoryForFashn("Palazzo")).toBe("bottoms");
     expect(mapCategoryForFashn("Skirts")).toBe("bottoms");
     expect(mapCategoryForFashn("Dresses")).toBe("one-pieces");
+    expect(mapCategoryForFashn("Anarkali")).toBe("one-pieces");
+    expect(mapCategoryForFashn("Saree")).toBe("one-pieces");
     expect(mapCategoryForFashn("Shirts", "one-pieces")).toBe("one-pieces");
+  });
+
+  it("detects flat-lay vs model-worn garments and excludes non-garment accessories", () => {
+    expect(detectGarmentPhotoType("/images/look-item-blazer.jpg")).toBe("flat-lay");
+    expect(detectGarmentPhotoType("/images/look-item-corset.jpg")).toBe("flat-lay");
+    expect(detectGarmentPhotoType("/images/look-item-halter.jpg")).toBe("flat-lay");
+    expect(detectGarmentPhotoType("/images/look-item-trousers.jpg")).toBe("model");
+    expect(detectGarmentPhotoType("/images/shop-the-look.jpg")).toBe("model");
+    expect(detectGarmentPhotoType("https://cdn.example.com/shirt.jpg", ["flat-lay"])).toBe("flat-lay");
+
+    expect(supportsVirtualTryOnCategory("Shirts")).toBe(true);
+    expect(supportsVirtualTryOnCategory("Trousers")).toBe(true);
+    expect(supportsVirtualTryOnCategory("Belts")).toBe(false);
+    expect(supportsVirtualTryOnCategory("Watches")).toBe(false);
+    expect(supportsVirtualTryOnCategory("Scarves")).toBe(false);
+    expect(supportsVirtualTryOnCategory("Clutches")).toBe(false);
+    expect(supportsVirtualTryOnCategory("Handbags")).toBe(false);
+    expect(supportsVirtualTryOnCategory("Sunglasses")).toBe(false);
+  });
+
+  it("rejects echoed output when SHA-256 matches input person image bytes", async () => {
+    process.env.VTON_PROVIDER = "fashn-hf";
+    process.env.VTON_API_URL = "https://fashn-ai-fashn-vton-1-5.hf.space";
+
+    const sameBuffer = makeValidPngBuffer(512, 768);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80")) {
+          return new Response(new Uint8Array(makeValidPngBuffer(512, 768)), { status: 200 });
+        }
+        if (url.endsWith("/gradio_api/upload")) {
+          return new Response(
+            JSON.stringify(["/tmp/gradio/person.png", "/tmp/gradio/garment.png"]),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith("/gradio_api/call/try_on")) {
+          return new Response(JSON.stringify({ event_id: "evt-echo" }), { status: 200 });
+        }
+        if (url.endsWith("/gradio_api/call/try_on/evt-echo")) {
+          return new Response(
+            `event: complete\ndata: ${JSON.stringify([{ url: "https://fashn-ai-fashn-vton-1-5.hf.space/gradio_api/file=/tmp/gradio/echo.png" }])}\n\n`,
+            { status: 200 }
+          );
+        }
+        if (url.includes("/gradio_api/file=")) {
+          return new Response(new Uint8Array(sameBuffer), { status: 200 });
+        }
+        return new Response("Not found", { status: 404 });
+      })
+    );
+
+    await expect(
+      submitVtonJob({
+        personImageUrl: "data:image/png;base64,stub",
+        personImageBuffer: sameBuffer,
+        garmentImageUrl: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80",
+        garmentDescription: "Linen Shirt",
+      })
+    ).rejects.toMatchObject({
+      code: "INFERENCE_FAILED",
+      httpStatus: 502,
+    });
   });
 
   it("validates image magic bytes and rejects undersized or spoofed uploads", () => {
@@ -83,7 +154,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     const fakeResult = makeValidPngBuffer(576, 864);
 
     const mockFetch = vi.fn(async (url: string) => {
-      if (url.startsWith("https://cdn.example.com/garment.png")) {
+      if (url.startsWith("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80")) {
         return new Response(new Uint8Array(fakeGarment), { status: 200 });
       }
       if (url.endsWith("/gradio_api/upload")) {
@@ -116,7 +187,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     const res = await submitVtonJob({
       personImageUrl: "data:image/png;base64,stub",
       personImageBuffer: fakePerson,
-      garmentImageUrl: "https://cdn.example.com/garment.png",
+      garmentImageUrl: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80",
       garmentDescription: "Linen Shirt",
       category: "Shirts",
       fashnCategory: "tops",
@@ -143,7 +214,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url.startsWith("https://cdn.example.com/garment.png")) {
+        if (url.startsWith("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80")) {
           return new Response(new Uint8Array(fakeGarment), { status: 200 });
         }
         if (url.endsWith("/gradio_api/upload")) {
@@ -169,7 +240,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
       submitVtonJob({
         personImageUrl: "data:image/png;base64,stub",
         personImageBuffer: fakePerson,
-        garmentImageUrl: "https://cdn.example.com/garment.png",
+        garmentImageUrl: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80",
         garmentDescription: "Linen Shirt",
       })
     ).rejects.toMatchObject({
@@ -189,7 +260,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url.startsWith("https://cdn.example.com/garment.png")) {
+        if (url.startsWith("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80")) {
           return new Response(new Uint8Array(fakeGarment), { status: 200 });
         }
         return new Response("Space is building", { status: 503 });
@@ -200,7 +271,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
       submitVtonJob({
         personImageUrl: "data:image/png;base64,stub",
         personImageBuffer: fakePerson,
-        garmentImageUrl: "https://cdn.example.com/garment.png",
+        garmentImageUrl: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80",
         garmentDescription: "Linen Shirt",
       })
     ).rejects.toMatchObject({
@@ -219,7 +290,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url.startsWith("https://cdn.example.com/garment.png")) {
+        if (url.startsWith("https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80")) {
           return new Response(new Uint8Array(fakeGarment), { status: 200 });
         }
         if (url.endsWith("/gradio_api/upload")) {
@@ -242,7 +313,7 @@ describe("FASHN VTON v1.5 provider & validation", () => {
       submitVtonJob({
         personImageUrl: "data:image/png;base64,stub",
         personImageBuffer: fakePerson,
-        garmentImageUrl: "https://cdn.example.com/garment.png",
+        garmentImageUrl: "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&q=80",
         garmentDescription: "Linen Shirt",
       })
     ).rejects.toMatchObject({

@@ -238,7 +238,7 @@ export function StylistAgentChat({ initialPrompt }: StylistAgentChatProps) {
       </aside>
 
       {/* Main Chat Panel */}
-      <div className="lg:col-span-9 bg-white border border-[#E8E4DD] rounded-2xl flex flex-col min-h-[540px] max-h-[75vh] overflow-hidden">
+      <div className="lg:col-span-9 bg-white border border-[#E8E4DD] rounded-2xl flex flex-col min-h-[420px] sm:min-h-[540px] max-h-[80dvh] sm:max-h-[75vh] overflow-hidden">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-[#FAFAF8]">
           {messages.map((turn, idx) => (
@@ -313,7 +313,7 @@ export function StylistAgentChat({ initialPrompt }: StylistAgentChatProps) {
                             className="relative w-12 h-16 rounded-lg overflow-hidden bg-[#F4F2EE] flex-shrink-0"
                           >
                             {img && (
-                              <Image src={img} alt={prod.title} fill className="object-cover" />
+                              <Image src={img} alt={prod.title} fill sizes="48px" className="object-cover object-top" />
                             )}
                           </Link>
                           <div className="min-w-0 flex-1">
@@ -334,6 +334,7 @@ export function StylistAgentChat({ initialPrompt }: StylistAgentChatProps) {
                           {supportsVirtualTryOnCategory(prod.category) && (
                             <Link
                               href={`/try-on?productId=${encodeURIComponent(prod.slug || prod.id)}`}
+                              prefetch={false}
                               className="py-1.5 px-2 text-center text-[11px] font-medium rounded-lg border border-[#E8E4DD] hover:border-[#141414] text-[#141414] transition-colors"
                             >
                               Try on

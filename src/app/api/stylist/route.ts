@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import { createGroqCompletionWithFallback } from "@/lib/ai/groq-client";
+import { getSafeErrorLogFields } from "@/lib/ai/error-log";
 import { createClient } from "@/lib/supabase/server";
 import { ALL_SAMPLE_PRODUCTS } from "@/lib/data/sample-products";
 import {
@@ -212,7 +213,7 @@ ${JSON.stringify(candidatePayload, null, 2)}`;
       const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       let completion;
-      let modelUsed = process.env.NEXT_PUBLIC_GROQ_MODEL || "llama-3.3-70b-versatile";
+      let modelUsed = process.env.NEXT_PUBLIC_GROQ_MODEL || "openai/gpt-oss-120b";
       try {
         const result = await createGroqCompletionWithFallback(
           groq,
@@ -303,13 +304,16 @@ RULES:
         recommendations: validPicks.slice(0, 6),
       });
     } catch (groqErr) {
-      console.warn("Groq AI stylist call failed, returning fallback:", groqErr);
+      console.warn("[stylist] Groq AI stylist call failed, returning fallback:", {
+        endpoint: "/api/stylist",
+        ...getSafeErrorLogFields(groqErr),
+      });
       return NextResponse.json({
         recommendations: buildFallbackPicks(),
       });
     }
   } catch (err) {
-    console.error("Stylist API error:", err);
+    console.error("[stylist] API error:", getSafeErrorLogFields(err));
     return NextResponse.json(
       { error: "Failed to generate styling recommendations" },
       { status: 500 }

@@ -75,7 +75,7 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/try-on" className="hover:text-white transition-colors">
+                <Link href="/try-on" prefetch={false} className="hover:text-white transition-colors">
                   Try Now Credits
                 </Link>
               </li>
@@ -91,7 +91,7 @@ export function Footer() {
         {/* Bottom copyright */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B6660]">
           <p>© 2026 StitchFits. All rights reserved.</p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
             <Link href="/legal/terms" className="hover:text-white transition-colors">
               Terms
             </Link>

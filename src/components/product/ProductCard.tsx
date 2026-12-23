@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Heart, Plus } from "lucide-react";
 import { formatPrice, calculateDiscount, getSafeExternalUrl } from "@/lib/utils";
 import { CardImageSwap } from "@/components/ui/CardImageSwap";
-import { recordProductSelection } from "@/lib/user-tracker";
+import { recordProductSelection } from "@/lib/tracking-client";
 import type { Product } from "@/types";
 
 // Map common color names to CSS colour values for swatch dots
@@ -62,9 +62,10 @@ export function ProductCard({
     product.images && product.images.length > 0
       ? product.images
       : product.image_urls && product.image_urls.length > 0
-      ? product.image_urls
-      : [product.thumbnail_url || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80"];
+        ? product.image_urls
+        : [product.thumbnail_url || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80"];
 
+  const primaryPlatform = product.availablePlatforms?.[0]?.platform;
   const affiliateUrl = product.availablePlatforms?.[0]?.affiliateUrl || product.affiliate_link;
   const discount = calculateDiscount(product.price, product.mrp);
 
@@ -85,14 +86,14 @@ export function ProductCard({
     try {
       const res = nextState
         ? await fetch("/api/wishlist", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ productId: product.id }),
-          })
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: product.id }),
+        })
         : await fetch(
-            `/api/wishlist?productId=${encodeURIComponent(product.id)}`,
-            { method: "DELETE" }
-          );
+          `/api/wishlist?productId=${encodeURIComponent(product.id)}`,
+          { method: "DELETE" }
+        );
 
       if (res.status === 401) {
         setWishlisted(!nextState);
@@ -116,12 +117,12 @@ export function ProductCard({
     recordProductSelection(product);
     const safeUrl = getSafeExternalUrl(affiliateUrl);
     if (safeUrl) {
-      fetch("/api/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: product.id, eventType: "affiliate_click" }),
-      }).catch(() => {});
-      window.open(safeUrl, "_blank", "noopener,noreferrer,sponsored");
+      const targetId = product.slug || product.id;
+      const platformQuery = primaryPlatform
+        ? `?platform=${encodeURIComponent(primaryPlatform.trim().toLowerCase())}`
+        : "";
+      const outUrl = `/api/out/${encodeURIComponent(targetId)}${platformQuery}`;
+      window.open(outUrl, "_blank", "noopener,noreferrer,sponsored");
     } else {
       router.push(productHref);
     }
@@ -156,7 +157,7 @@ export function ProductCard({
           onClick={handleWishlist}
           aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={wishlisted}
-          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/85 backdrop-blur-sm flex items-center justify-center shadow-sm transition-opacity opacity-0 group-hover:opacity-100"
+          className="absolute top-2 right-2 w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm transition-opacity opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
         >
           <Heart
             className="w-3.5 h-3.5 transition-colors"
@@ -167,12 +168,12 @@ export function ProductCard({
           />
         </button>
 
-        {/* Quick-add + (bottom-right, hover only) */}
+        {/* Quick-add + (bottom-right, hover on desktop, always subtle on touch) */}
         <button
           type="button"
           onClick={handleQuickNav}
           aria-label={`View ${product.title}`}
-          className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-[#141414] flex items-center justify-center shadow-sm transition-opacity opacity-0 group-hover:opacity-100"
+          className="absolute bottom-2 right-2 w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-[#141414] flex items-center justify-center shadow-sm transition-opacity opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
         >
           <Plus className="w-3.5 h-3.5 text-white" />
         </button>

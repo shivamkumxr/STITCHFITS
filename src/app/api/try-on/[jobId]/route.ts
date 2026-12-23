@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { UUID_REGEX } from "@/lib/catalog/repository";
 import { pollVtonJob } from "@/lib/vton/provider";
 import {
@@ -17,6 +18,40 @@ import {
 } from "@/lib/vton/quota";
 
 export const dynamic = "force-dynamic";
+
+function getPrivilegedDbClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (
+    !url ||
+    !serviceKey ||
+    url.includes("placeholder") ||
+    serviceKey.includes("placeholder")
+  ) {
+    return null;
+  }
+  try {
+    return createAdminClient();
+  } catch (err) {
+    console.error("[try-on/poll] Failed to initialize service-role client:", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    return null;
+  }
+}
+
+function logPollDbError(
+  operation: string,
+  error: { code?: string | null; message?: string | null } | null | undefined,
+  jobId: string
+): void {
+  console.error("[try-on/poll] Database operation failed:", {
+    operation,
+    code: error?.code ?? null,
+    message: error?.message ?? "unknown",
+    jobId,
+  });
+}
 
 export async function GET(
   _req: NextRequest,
@@ -48,6 +83,7 @@ export async function GET(
       error_message?: string | null;
     } | null = null;
 
+    let foundInDb = false;
     try {
       const { data, error } = await supabase
         .from("try_on_jobs")
@@ -55,11 +91,18 @@ export async function GET(
         .eq("id", jobId)
         .eq("user_id", user.id)
         .maybeSingle();
-      if (!error && data) {
+      if (error) {
+        logPollDbError("select_job", error, jobId);
+      } else if (data) {
         job = data;
+        foundInDb = true;
       }
-    } catch {
-      // Fallback to Redis cache
+    } catch (err) {
+      logPollDbError(
+        "select_job_exception",
+        { message: err instanceof Error ? err.message : "unknown" },
+        jobId
+      );
     }
 
     if (!job) {
@@ -116,51 +159,205 @@ export async function GET(
         resultPublicId = uploaded.publicId;
       }
 
-      await supabase
-        .from("try_on_jobs")
-        .update({
-          status: "completed",
-          result_image_url: finalResultUrl,
-          result_public_id: resultPublicId,
-        })
-        .eq("id", job.id)
-        .eq("user_id", user.id);
+      const completedAt = new Date().toISOString();
+      let dbUpdated = false;
+      let dbTransitionClaimed = false;
+      let authoritativeResultUrl = finalResultUrl;
+      let authoritativePublicId = resultPublicId;
 
-      await incrementDailySuccessfulVtonUsage(user.id);
+      if (foundInDb) {
+        const adminDb = getPrivilegedDbClient();
+        if (!adminDb) {
+          logPollDbError(
+            "update_completed_missing_service_role",
+            { message: "Service-role client unavailable for try_on_jobs update" },
+            job.id
+          );
+        } else {
+          try {
+            // Atomic conditional transition: PostgreSQL row lock guarantees ONLY ONE
+            // concurrent request can flip status from pending/processing -> completed.
+            const { data: transitioned, error: updateErr } = await adminDb
+              .from("try_on_jobs")
+              .update({
+                status: "completed",
+                result_image_url: finalResultUrl,
+                result_public_id: resultPublicId,
+                completed_at: completedAt,
+              })
+              .eq("id", job.id)
+              .eq("user_id", user.id)
+              .in("status", ["pending", "processing"])
+              .select("id, status, result_image_url, result_public_id")
+              .maybeSingle();
+
+            if (updateErr) {
+              logPollDbError("update_completed", updateErr, job.id);
+            } else if (transitioned?.id) {
+              dbUpdated = true;
+              dbTransitionClaimed = true;
+            } else {
+              // Lost the race: another request already completed (or failed) this job.
+              // Clean up our redundant Cloudinary upload and return the committed row.
+              if (resultPublicId && isCloudinaryConfigured()) {
+                await deleteCloudinaryAsset(resultPublicId, "authenticated").catch(() => {});
+              }
+              const { data: existingRow, error: rereadErr } = await adminDb
+                .from("try_on_jobs")
+                .select("id, status, result_image_url, result_public_id, error_message")
+                .eq("id", job.id)
+                .eq("user_id", user.id)
+                .maybeSingle();
+
+              if (rereadErr) {
+                logPollDbError("reread_after_race", rereadErr, job.id);
+              } else if (existingRow) {
+                if (existingRow.status === "failed") {
+                  return NextResponse.json({
+                    jobId: existingRow.id,
+                    status: "failed",
+                    error: existingRow.error_message || "Virtual Try-On inference failed.",
+                    persistedToDb: true,
+                    quotaAccounted: false,
+                  });
+                }
+                authoritativeResultUrl = existingRow.result_image_url || finalResultUrl;
+                authoritativePublicId = existingRow.result_public_id || null;
+                dbUpdated = true;
+              }
+            }
+          } catch (err) {
+            logPollDbError(
+              "update_completed_exception",
+              { message: err instanceof Error ? err.message : "unknown" },
+              job.id
+            );
+          }
+        }
+      }
+
+      const cachedDone = await getTryOnJobFromCache(user.id, job.id);
+      if (cachedDone && (dbTransitionClaimed || !foundInDb)) {
+        await saveTryOnJobToCache({
+          ...cachedDone,
+          status: "completed",
+          result_image_url: authoritativeResultUrl,
+          result_public_id: authoritativePublicId,
+          completed_at: completedAt,
+        });
+      }
+
+      let quotaAccounted = false;
+      let quotaWarning: string | undefined;
+
+      // Only the winning atomic transition (or cache-only fallback gated by per-job SET NX)
+      // may invoke Redis usage accounting. A DB update failure NEVER increments Redis quota.
+      if (dbTransitionClaimed || !foundInDb) {
+        const accounting = await incrementDailySuccessfulVtonUsage(user.id, job.id);
+        quotaAccounted = dbUpdated || Boolean(accounting?.counted || accounting?.alreadyCounted);
+        if (accounting?.reason === "redis_error") {
+          quotaWarning = "redis_accounting_failed";
+        } else if (accounting?.reason === "redis_unconfigured" && !dbUpdated) {
+          quotaWarning = "quota_store_unavailable";
+        }
+      }
+
+      const signedResultUrl =
+        authoritativePublicId && isCloudinaryConfigured()
+          ? getSignedPrivateImageUrl(authoritativePublicId, 3600)
+          : authoritativeResultUrl;
 
       return NextResponse.json({
         jobId: job.id,
         status: "completed",
-        resultImageUrl: finalResultUrl,
+        resultImageUrl: signedResultUrl,
+        persistedToDb: dbUpdated,
+        quotaAccounted,
+        ...(quotaWarning ? { quotaWarning } : {}),
       });
     }
 
     if (poll.status === "failed") {
-      await supabase
-        .from("try_on_jobs")
-        .update({
+      const failMessage = poll.errorMessage || "Inference failed";
+      let dbUpdated = false;
+      if (foundInDb) {
+        const adminDb = getPrivilegedDbClient();
+        if (!adminDb) {
+          logPollDbError(
+            "update_failed_missing_service_role",
+            { message: "Service-role client unavailable for try_on_jobs update" },
+            job.id
+          );
+        } else {
+          try {
+            const { error: updateErr } = await adminDb
+              .from("try_on_jobs")
+              .update({
+                status: "failed",
+                error_message: failMessage,
+              })
+              .eq("id", job.id)
+              .eq("user_id", user.id)
+              .in("status", ["pending", "processing"]);
+            if (updateErr) {
+              logPollDbError("update_failed", updateErr, job.id);
+            } else {
+              dbUpdated = true;
+            }
+          } catch (err) {
+            logPollDbError(
+              "update_failed_exception",
+              { message: err instanceof Error ? err.message : "unknown" },
+              job.id
+            );
+          }
+        }
+      }
+
+      const cachedFail = await getTryOnJobFromCache(user.id, job.id);
+      if (cachedFail && cachedFail.status !== "completed") {
+        await saveTryOnJobToCache({
+          ...cachedFail,
           status: "failed",
-          error_message: poll.errorMessage || "Inference failed",
-        })
-        .eq("id", job.id)
-        .eq("user_id", user.id);
+          error_message: failMessage,
+        });
+      }
 
       return NextResponse.json({
         jobId: job.id,
         status: "failed",
         error: poll.errorMessage || "Virtual Try-On inference failed.",
+        persistedToDb: dbUpdated,
+        quotaAccounted: false,
       });
     }
 
     if (poll.status !== job.status) {
-      await supabase
-        .from("try_on_jobs")
-        .update({ status: poll.status })
-        .eq("id", job.id)
-        .eq("user_id", user.id);
+      if (foundInDb) {
+        const adminDb = getPrivilegedDbClient();
+        if (adminDb) {
+          try {
+            const { error: updateErr } = await adminDb
+              .from("try_on_jobs")
+              .update({ status: poll.status })
+              .eq("id", job.id)
+              .eq("user_id", user.id)
+              .eq("status", "pending");
+            if (updateErr) {
+              logPollDbError("update_status", updateErr, job.id);
+            }
+          } catch (err) {
+            logPollDbError(
+              "update_status_exception",
+              { message: err instanceof Error ? err.message : "unknown" },
+              job.id
+            );
+          }
+        }
+      }
 
       const cached = await getTryOnJobFromCache(user.id, job.id);
-      if (cached) {
+      if (cached && cached.status === "pending") {
         await saveTryOnJobToCache({ ...cached, status: poll.status });
       }
     }
@@ -236,13 +433,20 @@ export async function DELETE(
     }
 
     try {
-      await supabase
+      const { error: deleteErr } = await supabase
         .from("try_on_jobs")
         .delete()
         .eq("id", jobId)
         .eq("user_id", user.id);
-    } catch {
-      // Cache cleanup still runs
+      if (deleteErr) {
+        logPollDbError("delete_job", deleteErr, jobId);
+      }
+    } catch (err) {
+      logPollDbError(
+        "delete_job_exception",
+        { message: err instanceof Error ? err.message : "unknown" },
+        jobId
+      );
     }
 
     await deleteTryOnJobFromCache(user.id, jobId);

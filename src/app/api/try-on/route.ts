@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
 import { getProductByIdOrSlug, UUID_REGEX } from "@/lib/catalog/repository";
 import {
@@ -23,6 +24,11 @@ import {
   VTON_MAX_IMAGE_BYTES,
   VTON_MIN_DIMENSION,
 } from "@/lib/vton/image-validation";
+import {
+  isValidUserUploadPublicId,
+  validateTrustedUserInputImageUrl,
+  validateTrustedVtonFetchUrl,
+} from "@/lib/vton/url-security";
 import {
   acquireTryOnInFlightLock,
   getUserDailyVtonQuota,
@@ -48,8 +54,48 @@ const tryOnRequestSchema = z.object({
   guidanceScale: z.number().min(1.0).max(3.0).optional().default(1.5),
   segmentationFree: z.boolean().optional().default(true),
   seed: z.number().int().min(0).max(2_147_483_647).optional().default(42),
-  consentAccepted: z.boolean().optional().default(true),
+  consentAccepted: z.boolean({
+    required_error:
+      "Please accept photo processing consent before running AI Virtual Try-On.",
+  }).refine((v) => v === true, {
+    message:
+      "Please accept photo processing consent before running AI Virtual Try-On.",
+  }),
 });
+
+function getPrivilegedDbClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (
+    !url ||
+    !serviceKey ||
+    url.includes("placeholder") ||
+    serviceKey.includes("placeholder")
+  ) {
+    return null;
+  }
+  try {
+    return createAdminClient();
+  } catch (err) {
+    console.error("[try-on] Failed to initialize service-role client:", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    return null;
+  }
+}
+
+function logTryOnDbError(
+  operation: string,
+  error: { code?: string | null; message?: string | null } | null | undefined,
+  extra?: Record<string, string | null>
+): void {
+  console.error("[try-on] Database operation failed:", {
+    operation,
+    code: error?.code ?? null,
+    message: error?.message ?? "unknown",
+    ...extra,
+  });
+}
 
 function validateInputImage(value: string):
   | { ok: true; kind: "data"; ext: string; mimeType: string; buffer: Buffer }
@@ -120,6 +166,13 @@ function validateInputImage(value: string):
         error: "inputImageUrl must be an HTTPS URL or supported base64 image.",
       };
     }
+    if (parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Invalid inputImageUrl format.",
+      };
+    }
     return { ok: true, kind: "url", url: parsed.toString() };
   } catch {
     return {
@@ -171,6 +224,9 @@ export async function POST(req: NextRequest) {
   let lockUserId: string | null = null;
   let lockProductId: string | null = null;
   let freshlyUploadedInputPublicId: string | null = null;
+  let activeJobId: string | null = null;
+  let activeJobUserId: string | null = null;
+  let activeJobInDb = false;
 
   try {
     const rateLimit = await checkAiRateLimit(req, "try_on");
@@ -236,6 +292,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (inputPublicId && !isValidUserUploadPublicId(inputPublicId, user.id)) {
+      return NextResponse.json(
+        { error: "Forbidden: Invalid user image reference." },
+        { status: 403 }
+      );
+    }
+
+    if (validatedImage.kind === "url" && !inputPublicId) {
+      const trustedUrl = validateTrustedUserInputImageUrl(validatedImage.url, user.id);
+      if (!trustedUrl.ok) {
+        return NextResponse.json({ error: trustedUrl.error }, { status: 400 });
+      }
+    }
+
     // Check daily successful-generation quota (failed runs never count)
     const quota = await getUserDailyVtonQuota(supabase, user.id);
     if (quota.usedToday >= quota.dailyLimit) {
@@ -266,6 +336,15 @@ export async function POST(req: NextRequest) {
       );
     }
     const garmentImageUrl = resolveAbsoluteGarmentUrl(rawGarmentImage);
+    if (!garmentImageUrl.startsWith("/images/")) {
+      const trustedGarment = validateTrustedVtonFetchUrl(garmentImageUrl);
+      if (!trustedGarment.ok) {
+        return NextResponse.json(
+          { error: "Selected garment image source is not permitted for Virtual Try-On." },
+          { status: 422 }
+        );
+      }
+    }
 
     // Check VTON provider configuration BEFORE uploading user photos
     const vtonConfig = getVtonProviderConfig();
@@ -298,7 +377,19 @@ export async function POST(req: NextRequest) {
     let storedInputUrl = "";
     let storedInputPublicId = inputPublicId || null;
 
-    if (validatedImage.kind === "data") {
+    if (inputPublicId && !isValidUserUploadPublicId(inputPublicId, user.id)) {
+      return NextResponse.json(
+        { error: "Forbidden: Invalid user image reference." },
+        { status: 403 }
+      );
+    }
+
+    if (validatedImage.kind === "url" && inputPublicId && isCloudinaryConfigured()) {
+      // Never trust arbitrary client URLs: re-sign the verified owned Cloudinary asset server-side
+      storedInputUrl = getSignedPrivateImageUrl(inputPublicId, 3600);
+      storedInputPublicId = inputPublicId;
+      freshlyUploadedInputPublicId = inputPublicId;
+    } else if (validatedImage.kind === "data") {
       if (isCloudinaryConfigured()) {
         const uploaded = await uploadImageToCloudinary({
           source: validatedImage.buffer,
@@ -342,7 +433,57 @@ export async function POST(req: NextRequest) {
       storedInputUrl = validatedImage.url;
     }
 
-    // Submit real inference request to FASHN VTON v1.5 (or configured async provider)
+    const dbProductId = UUID_REGEX.test(product.id) ? product.id : null;
+    const nowIso = new Date().toISOString();
+    const generatedJobId: string = crypto.randomUUID();
+    let persistedJobId: string = generatedJobId;
+    let dbPersisted = false;
+
+    const generationParams = {
+      category,
+      garmentPhotoType,
+      numTimesteps,
+      guidanceScale,
+      segmentationFree,
+      seed,
+    };
+
+    // Step 1: Create initial pending row via authenticated user client so RLS enforces
+    // auth.uid() = user_id, consent_accepted = true, status = 'pending', priority = 10,
+    // and NULL for all privileged result/provider/error/completed_at columns.
+    try {
+      const { data: pendingJob, error: insertError } = await supabase
+        .from("try_on_jobs")
+        .insert({
+          user_id: user.id,
+          product_id: dbProductId,
+          status: "pending",
+          priority: 10,
+          input_image_url: storedInputUrl,
+          garment_image_url: garmentImageUrl,
+          input_public_id: storedInputPublicId,
+          consent_accepted: true,
+          generation_params: generationParams,
+        })
+        .select("id")
+        .single();
+
+      if (insertError) {
+        logTryOnDbError("insert_pending_job", insertError, { table: "try_on_jobs" });
+      } else if (pendingJob?.id) {
+        persistedJobId = String(pendingJob.id);
+        dbPersisted = true;
+        activeJobId = persistedJobId;
+        activeJobUserId = user.id;
+        activeJobInDb = true;
+      }
+    } catch (dbErr) {
+      logTryOnDbError("insert_pending_job_exception", {
+        message: dbErr instanceof Error ? dbErr.message : "unknown",
+      });
+    }
+
+    // Step 2: Submit real inference request to FASHN VTON v1.5 (or configured async provider)
     const submission = await submitVtonJob({
       personImageUrl: storedInputUrl,
       personImageBuffer: validatedImage.kind === "data" ? validatedImage.buffer : undefined,
@@ -390,37 +531,63 @@ export async function POST(req: NextRequest) {
       finalStatus = "completed";
     }
 
-    const dbProductId = UUID_REGEX.test(product.id) ? product.id : null;
-    const nowIso = new Date().toISOString();
-    const generatedJobId: string = crypto.randomUUID();
-    let persistedJobId: string = generatedJobId;
+    const completedAt = finalStatus === "completed" ? new Date().toISOString() : null;
+    const adminDb = getPrivilegedDbClient();
+    let transitionClaimed = !dbPersisted; // Cache-only mode relies on Redis SET NX dedupe
 
-    // Primary persistence in Supabase try_on_jobs (if migrated)
-    try {
-      const { data: job, error: insertError } = await supabase
-        .from("try_on_jobs")
-        .insert({
-          user_id: user.id,
-          product_id: dbProductId,
-          status: finalStatus,
-          priority: quota.tier === "pro" ? 1 : 10,
-          input_image_url: storedInputUrl,
-          garment_image_url: garmentImageUrl,
-          input_public_id: storedInputPublicId,
-          result_image_url: resultImageUrl,
-          result_public_id: resultPublicId,
-          provider_name: submission.providerName,
-          provider_job_id: submission.providerJobId,
-          error_message: submission.errorMessage || null,
-        })
-        .select()
-        .single();
+    // Step 3: Privileged status/result update via server-only service-role client
+    // (required because client UPDATE policy on try_on_jobs is intentionally dropped).
+    // Conditional WHERE status IN ('pending', 'processing') guarantees only ONE request
+    // can transition a job to 'completed'.
+    if (dbPersisted) {
+      transitionClaimed = false;
+      if (!adminDb) {
+        logTryOnDbError("update_job_missing_service_role", {
+          message: "Service-role client unavailable for try_on_jobs update",
+        }, { jobId: persistedJobId });
+        dbPersisted = false;
+      } else {
+        try {
+          const updatePayload: Record<string, unknown> = {
+            status: finalStatus,
+            priority: quota.tier === "pro" ? 1 : 10,
+            provider_name: submission.providerName,
+            provider_job_id: submission.providerJobId,
+            error_message: submission.errorMessage || null,
+          };
+          if (finalStatus === "completed") {
+            updatePayload.result_image_url = resultImageUrl;
+            updatePayload.result_public_id = resultPublicId;
+            updatePayload.completed_at = completedAt;
+          }
 
-      if (!insertError && job?.id) {
-        persistedJobId = String(job.id);
+          const { data: transitioned, error: updateError } = await adminDb
+            .from("try_on_jobs")
+            .update(updatePayload)
+            .eq("id", persistedJobId)
+            .eq("user_id", user.id)
+            .in("status", ["pending", "processing"])
+            .select("id")
+            .maybeSingle();
+
+          if (updateError) {
+            logTryOnDbError("update_job_result", updateError, { jobId: persistedJobId });
+            dbPersisted = false;
+          } else if (transitioned?.id) {
+            transitionClaimed = true;
+          }
+        } catch (dbErr) {
+          logTryOnDbError("update_job_result_exception", {
+            message: dbErr instanceof Error ? dbErr.message : "unknown",
+          }, { jobId: persistedJobId });
+          dbPersisted = false;
+        }
       }
-    } catch {
-      // Fallback cache persistence handles unmigrated remote DB cleanly
+    }
+
+    // Clear active error-cleanup tracker once job completed successfully
+    if (finalStatus === "completed") {
+      activeJobInDb = false;
     }
 
     const jobRecord: StoredTryOnJobRecord = {
@@ -438,41 +605,48 @@ export async function POST(req: NextRequest) {
       provider_job_id: submission.providerJobId,
       status: finalStatus,
       error_message: submission.errorMessage || null,
-      generation_params: {
-        category,
-        garmentPhotoType,
-        numTimesteps,
-        guidanceScale,
-        segmentationFree,
-        seed,
-      },
+      generation_params: generationParams,
       created_at: nowIso,
-      completed_at: finalStatus === "completed" ? nowIso : null,
+      completed_at: completedAt,
     };
 
     await saveTryOnJobToCache(jobRecord);
 
+    let quotaAccounted = false;
+    let quotaAccountingWarning: string | undefined;
     if (finalStatus === "completed") {
-      await incrementDailySuccessfulVtonUsage(user.id);
-      // Do not keep user's temporary uploaded photo if inference finished and we want minimal retention:
-      // we keep input_public_id ONLY tied to the user's explicit job record (deleted on DELETE),
-      // while clearing freshlyUploadedInputPublicId tracker so it isn't deleted prematurely on success.
+      if (transitionClaimed) {
+        const accounting = await incrementDailySuccessfulVtonUsage(user.id, persistedJobId);
+        quotaAccounted = dbPersisted || Boolean(accounting?.counted || accounting?.alreadyCounted);
+        if (accounting?.reason === "redis_error") {
+          quotaAccountingWarning = "redis_accounting_failed";
+        } else if (accounting?.reason === "redis_unconfigured" && !dbPersisted) {
+          quotaAccountingWarning = "quota_store_unavailable";
+        }
+      }
       freshlyUploadedInputPublicId = null;
     }
 
-    if (dbProductId && finalStatus === "completed") {
-      await supabase
-        .from("product_events")
-        .insert({
+    // 'try_on' event is restricted from client RLS inserts; use service role on winning completion only
+    if (dbProductId && finalStatus === "completed" && transitionClaimed && adminDb) {
+      try {
+        const { error: eventErr } = await adminDb.from("product_events").insert({
           user_id: user.id,
           product_id: dbProductId,
           event_type: "try_on",
-        })
-        .then(() => {}, () => {});
+        });
+        if (eventErr) {
+          logTryOnDbError("insert_try_on_event", eventErr, { table: "product_events" });
+        }
+      } catch (eventEx) {
+        logTryOnDbError("insert_try_on_event_exception", {
+          message: eventEx instanceof Error ? eventEx.message : "unknown",
+        });
+      }
     }
 
     const updatedQuota =
-      finalStatus === "completed"
+      finalStatus === "completed" && quotaAccounted
         ? {
             ...quota,
             usedToday: quota.usedToday + 1,
@@ -491,6 +665,9 @@ export async function POST(req: NextRequest) {
         status: finalStatus,
         provider: submission.providerName,
         resultImageUrl: signedResultUrl,
+        persistedToDb: dbPersisted,
+        quotaAccounted,
+        ...(quotaAccountingWarning ? { quotaWarning: quotaAccountingWarning } : {}),
         quota: updatedQuota,
       },
       { status: finalStatus === "completed" ? 200 : 202 }
@@ -499,6 +676,37 @@ export async function POST(req: NextRequest) {
     // Privacy: Never retain uploaded personal photos from failed/errored requests
     if (freshlyUploadedInputPublicId && isCloudinaryConfigured()) {
       await deleteCloudinaryAsset(freshlyUploadedInputPublicId, "authenticated").catch(() => {});
+    }
+
+    const failMessage =
+      err instanceof VtonProviderError
+        ? err.message
+        : err instanceof Error
+        ? err.message
+        : typeof (err as { error?: { message?: unknown } })?.error?.message === "string"
+        ? String((err as { error: { message: string } }).error.message)
+        : "Failed to initiate virtual try-on";
+
+    // Mark any previously created pending DB row as failed via service role (never consumes quota)
+    if (activeJobInDb && activeJobId && activeJobUserId) {
+      const adminDb = getPrivilegedDbClient();
+      if (adminDb) {
+        try {
+          const { error: failUpdateErr } = await adminDb
+            .from("try_on_jobs")
+            .update({ status: "failed", error_message: failMessage.slice(0, 500) })
+            .eq("id", activeJobId)
+            .eq("user_id", activeJobUserId)
+            .in("status", ["pending", "processing"]);
+          if (failUpdateErr) {
+            logTryOnDbError("mark_job_failed", failUpdateErr, { jobId: activeJobId });
+          }
+        } catch (failEx) {
+          logTryOnDbError("mark_job_failed_exception", {
+            message: failEx instanceof Error ? failEx.message : "unknown",
+          }, { jobId: activeJobId });
+        }
+      }
     }
 
     if (err instanceof VtonProviderError) {
@@ -512,17 +720,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const extractedMsg =
-      err instanceof Error
-        ? err.message
-        : typeof (err as { error?: { message?: unknown } })?.error?.message === "string"
-        ? String((err as { error: { message: string } }).error.message)
-        : "Failed to initiate virtual try-on";
-
-    console.error("Try-on API error:", extractedMsg);
+    console.error("Try-on API error:", failMessage);
     return NextResponse.json(
       {
-        error: extractedMsg,
+        error: failMessage,
         quotaConsumed: false,
       },
       { status: 500 }

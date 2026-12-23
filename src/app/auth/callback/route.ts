@@ -2,6 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ensureUserProfile } from "@/lib/supabase/profile";
+import { resolveSafeAuthOrigin } from "@/lib/auth/origin";
 import { getSafeRedirectUrl } from "@/lib/utils";
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
@@ -15,6 +16,13 @@ const VALID_OTP_TYPES = new Set<EmailOtpType>([
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
+  const trustedOrigin = resolveSafeAuthOrigin({
+    originHeader: request.headers.get("origin"),
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    hostHeader: request.headers.get("host"),
+    forwardedProto: request.headers.get("x-forwarded-proto"),
+    fallbackUrl: requestUrl.origin,
+  });
   const code = requestUrl.searchParams.get("code");
   const tokenHash = requestUrl.searchParams.get("token_hash");
   const rawType = requestUrl.searchParams.get("type");
@@ -24,8 +32,16 @@ export async function GET(request: NextRequest) {
     requestUrl.searchParams.get("error");
 
   if (upstreamError) {
-    const loginUrl = new URL("/login", requestUrl.origin);
-    loginUrl.searchParams.set("error", upstreamError);
+    const loginUrl = new URL("/login", trustedOrigin);
+    const lowerErr = upstreamError.toLowerCase();
+    loginUrl.searchParams.set(
+      "error",
+      lowerErr.includes("access_denied")
+        ? "oauth_cancelled"
+        : lowerErr.includes("expired") || lowerErr.includes("invalid")
+        ? "link_expired"
+        : upstreamError
+    );
     return NextResponse.redirect(loginUrl);
   }
 
@@ -37,11 +53,15 @@ export async function GET(request: NextRequest) {
       if (data.user) {
         await ensureUserProfile(data.user);
       }
-      const safeNext = getSafeRedirectUrl(nextParam ?? "/");
-      return NextResponse.redirect(new URL(safeNext, requestUrl.origin));
+      const safeNext = getSafeRedirectUrl(nextParam ?? "/account");
+      return NextResponse.redirect(new URL(safeNext, trustedOrigin));
     }
-    const loginUrl = new URL("/login", requestUrl.origin);
-    loginUrl.searchParams.set("error", error.message || "Authentication failed. Please try again.");
+    const loginUrl = new URL("/login", trustedOrigin);
+    const msg = error.message || "Authentication failed. Please try again.";
+    loginUrl.searchParams.set(
+      "error",
+      /expired|invalid/i.test(msg) ? "link_expired" : msg
+    );
     return NextResponse.redirect(loginUrl);
   }
 
@@ -55,16 +75,20 @@ export async function GET(request: NextRequest) {
       if (data.user) {
         await ensureUserProfile(data.user);
       }
-      const defaultTarget = type === "recovery" ? "/reset-password" : "/";
-      const safeNext = getSafeRedirectUrl(nextParam ?? defaultTarget);
-      return NextResponse.redirect(new URL(safeNext, requestUrl.origin));
+      if (type === "recovery") {
+        return NextResponse.redirect(new URL("/reset-password", trustedOrigin));
+      }
+      if (type === "signup" || type === "email") {
+        const target = nextParam ? getSafeRedirectUrl(nextParam) : "/login?verified=true";
+        return NextResponse.redirect(new URL(target, trustedOrigin));
+      }
+      const safeNext = getSafeRedirectUrl(nextParam ?? "/account");
+      return NextResponse.redirect(new URL(safeNext, trustedOrigin));
     }
-    const loginUrl = new URL("/login", requestUrl.origin);
-    loginUrl.searchParams.set("error", error.message || "Verification link expired or invalid.");
+    const loginUrl = new URL("/login", trustedOrigin);
+    loginUrl.searchParams.set("error", "link_expired");
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.redirect(
-    new URL("/login?error=Authentication%20link%20invalid%20or%20expired.", requestUrl.origin)
-  );
+  return NextResponse.redirect(new URL("/login?error=link_expired", trustedOrigin));
 }

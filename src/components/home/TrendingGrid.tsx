@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { ProductCard } from "@/components/product/ProductCard";
-import { ALL_SAMPLE_PRODUCTS } from "@/lib/data/sample-products";
 import type { Product } from "@/types";
 
 const ALL_CATEGORIES = [
@@ -31,7 +30,7 @@ function filterProducts(source: Product[], category: Category): Product[] {
 export function TrendingGrid({ products }: { products?: Product[] }) {
   const [activeCategory, setActiveCategory] = useState<Category>("All");
 
-  const source = products && products.length > 0 ? products : ALL_SAMPLE_PRODUCTS;
+  const source = products && products.length > 0 ? products : [];
   const filtered = filterProducts(source, activeCategory);
 
   return (

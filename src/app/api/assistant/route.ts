@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import Groq from "groq-sdk";
 import { createClient } from "@/lib/supabase/server";
-import { createGroqCompletionWithFallback } from "@/lib/ai/groq-client";
+import {
+  createGroqCompletionWithFallback,
+  GroqRateLimitError,
+} from "@/lib/ai/groq-client";
+import { getSafeErrorLogFields } from "@/lib/ai/error-log";
 import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
 import { logAiUsage } from "@/lib/ai/usage-logger";
 import { sanitizeAiReply } from "@/lib/ai/text-sanitizer";
@@ -178,7 +182,28 @@ export async function POST(req: NextRequest) {
       reply = sanitizeAiReply(completion.choices[0]?.message?.content, reply);
       await logAiUsage({ endpoint: "/api/assistant", model: modelUsed, status: "success" });
     } catch (groqErr) {
-      console.warn("Groq assistant call timed out or failed, returning friendly fallback:", groqErr);
+      if (groqErr instanceof GroqRateLimitError) {
+        await logAiUsage({ endpoint: "/api/assistant", model, status: "rate_limited" });
+        return NextResponse.json(
+          {
+            error: groqErr.message,
+            reply:
+              "Our AI assistant is temporarily busy due to free-tier rate limits. Please try again in a moment.",
+            intent: classified.intent,
+            products: matchedProducts,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(groqErr.retryAfterSeconds) },
+          }
+        );
+      }
+      console.warn("[assistant] Groq call timed out or failed, returning friendly fallback:", {
+        endpoint: "/api/assistant",
+        model,
+        intent: classified.intent,
+        ...getSafeErrorLogFields(groqErr),
+      });
       await logAiUsage({ endpoint: "/api/assistant", model, status: "fallback" });
       reply =
         matchedProducts.length > 0
@@ -198,7 +223,7 @@ export async function POST(req: NextRequest) {
       products: matchedProducts,
     });
   } catch (err) {
-    console.error("Assistant API error:", err);
+    console.error("[assistant] API error:", getSafeErrorLogFields(err));
     return NextResponse.json(
       {
         error: "Assistant service failed",

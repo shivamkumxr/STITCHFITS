@@ -1,6 +1,9 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { validateImageBuffer } from "@/lib/vton/image-validation";
+import { validateImageBuffer, VTON_MAX_IMAGE_BYTES } from "@/lib/vton/image-validation";
+import { isBlockedPrivateHost, validateTrustedVtonFetchUrl } from "@/lib/vton/url-security";
+import { cleanEnv } from "@/lib/utils";
 
 export type VtonProviderType = "fashn-hf" | "replicate" | "fal" | "custom";
 export type FashnCategory = "tops" | "bottoms" | "one-pieces";
@@ -61,10 +64,6 @@ export interface VtonPollResult {
   errorMessage?: string;
 }
 
-function cleanEnv(value?: string): string {
-  return (value?.trim() || "").replace(/^["']|["']$/g, "").trim();
-}
-
 export function getVtonProviderConfig(): {
   configured: boolean;
   provider: VtonProviderType;
@@ -107,10 +106,32 @@ export function mapCategoryForFashn(
     return override;
   }
   const c = (catalogCategory || "").toLowerCase();
-  if (c.includes("trouser") || c.includes("skirt") || c.includes("pant") || c.includes("jean") || c.includes("short")) {
+  if (
+    c.includes("trouser") ||
+    c.includes("skirt") ||
+    c.includes("pant") ||
+    c.includes("jean") ||
+    c.includes("short") ||
+    c.includes("palazzo") ||
+    c.includes("chino") ||
+    c.includes("jogger") ||
+    c.includes("legging") ||
+    c.includes("culotte") ||
+    c.includes("denim")
+  ) {
     return "bottoms";
   }
-  if (c.includes("dress") || c.includes("jumpsuit") || c.includes("gown")) {
+  if (
+    c.includes("dress") ||
+    c.includes("jumpsuit") ||
+    c.includes("romper") ||
+    c.includes("gown") ||
+    c.includes("anarkali") ||
+    c.includes("one-piece") ||
+    c.includes("one piece") ||
+    c.includes("saree") ||
+    c.includes("lehenga")
+  ) {
     return "one-pieces";
   }
   return "tops";
@@ -126,19 +147,184 @@ function mapCategoryForLegacyVton(
   return "upper_body";
 }
 
-function isBlockedPrivateHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  return (
-    lower === "localhost" ||
-    lower === "127.0.0.1" ||
-    lower === "::1" ||
-    lower === "0.0.0.0" ||
-    lower.endsWith(".local") ||
-    /^10\./.test(lower) ||
-    /^192\.168\./.test(lower) ||
-    /^169\.254\./.test(lower) ||
-    /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(lower)
-  );
+const ALLOWED_OUTPUT_CONTENT_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "application/octet-stream",
+]);
+
+function hasUnsafeOutputPathSequence(rawPathname: string): boolean {
+  const lower = rawPathname.toLowerCase();
+  if (
+    rawPathname.includes("\\") ||
+    rawPathname.includes("..") ||
+    rawPathname.includes("//") ||
+    lower.includes("%2e") ||
+    lower.includes("%2f") ||
+    lower.includes("%5c")
+  ) {
+    return true;
+  }
+  try {
+    const decoded = decodeURIComponent(rawPathname);
+    if (decoded.includes("..") || decoded.includes("\\") || decoded.includes("//")) {
+      return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Strictly validates a Gradio SSE output file URL against the configured
+ * Hugging Face Space origin so HF_TOKEN is never forwarded to another origin.
+ */
+export function validateGradioOutputUrl(rawUrl: string, spaceBase: string): string {
+  let parsedSpace: URL;
+  let parsedOut: URL;
+  try {
+    parsedSpace = new URL(spaceBase.trim());
+    parsedOut = new URL(rawUrl.trim());
+  } catch {
+    throw new VtonProviderError(
+      "Invalid generated image URL returned by Virtual Try-On Space.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  if (parsedSpace.protocol !== "https:" || parsedOut.protocol !== "https:") {
+    throw new VtonProviderError(
+      "Generated image URL must use HTTPS.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  if (parsedOut.username || parsedOut.password) {
+    throw new VtonProviderError(
+      "Generated image URL must not contain embedded credentials.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  const outPort = parsedOut.port || "443";
+  const spacePort = parsedSpace.port || "443";
+  if (outPort !== "443" || outPort !== spacePort) {
+    throw new VtonProviderError(
+      "Generated image URL uses an unexpected port.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  if (parsedOut.origin !== parsedSpace.origin) {
+    throw new VtonProviderError(
+      "Generated image URL origin does not match configured Virtual Try-On Space.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  const rawTrimmed = rawUrl.trim();
+  const rawAfterOrigin = rawTrimmed.replace(/^https:\/\/[^/?#]+/i, "").split(/[?#]/)[0] || "";
+  if (
+    hasUnsafeOutputPathSequence(rawAfterOrigin) ||
+    hasUnsafeOutputPathSequence(parsedOut.pathname)
+  ) {
+    throw new VtonProviderError(
+      "Generated image URL contains an invalid path.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  if (
+    !parsedOut.pathname.startsWith("/gradio_api/file=") &&
+    !parsedOut.pathname.startsWith("/file=")
+  ) {
+    throw new VtonProviderError(
+      "Generated image URL path is not a valid Gradio file endpoint.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
+
+  return parsedOut.toString();
+}
+
+export async function readResponseBytesWithLimit(
+  res: Response,
+  maxBytes: number,
+  label = "generated image"
+): Promise<Buffer> {
+  const rawContentLength = res.headers.get("content-length");
+  if (rawContentLength !== null && rawContentLength.trim() !== "") {
+    const contentLength = Number(rawContentLength);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      await res.body?.cancel().catch(() => {});
+      throw new VtonProviderError(
+        `The ${label} exceeded the maximum allowed size.`,
+        "INFERENCE_FAILED",
+        413
+      );
+    }
+  }
+
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new VtonProviderError(
+        `The ${label} exceeded the maximum allowed size.`,
+        "INFERENCE_FAILED",
+        413
+      );
+    }
+    return buf;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new VtonProviderError(
+          `The ${label} exceeded the maximum allowed size.`,
+          "INFERENCE_FAILED",
+          413
+        );
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return Buffer.concat(chunks, totalBytes);
+}
+
+function validateOutputContentType(contentTypeHeader: string | null): void {
+  if (!contentTypeHeader) return;
+  const mediaType = contentTypeHeader.split(";")[0]?.trim().toLowerCase() || "";
+  if (!mediaType) return;
+  if (!ALLOWED_OUTPUT_CONTENT_TYPES.has(mediaType)) {
+    throw new VtonProviderError(
+      "Generated try-on response returned an unsupported content type.",
+      "INFERENCE_FAILED",
+      502
+    );
+  }
 }
 
 async function resolveImageBinary(
@@ -190,25 +376,71 @@ async function resolveImageBinary(
   }
 
   if (isBlockedPrivateHost(parsed.hostname)) {
-    // Allow reading StitchFits' own /images/* paths when resolved from localhost origin
-    if (parsed.pathname.startsWith("/images/")) {
+    // Allow reading StitchFits' own /images/* paths only from loopback origins
+    if (
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+      parsed.pathname.startsWith("/images/")
+    ) {
       return resolveImageBinary(parsed.pathname, undefined, label);
     }
     throw new VtonProviderError(`Disallowed host for ${label}.`, "INVALID_INPUT", 400);
   }
 
+  let currentUrl = parsed.toString();
+  const initialCheck = validateTrustedVtonFetchUrl(currentUrl);
+  if (!initialCheck.ok) {
+    throw new VtonProviderError(`Disallowed host or path for ${label}.`, "INVALID_INPUT", 400);
+  }
+  currentUrl = initialCheck.url;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
-    const res = await fetch(parsed.toString(), { signal: controller.signal });
-    if (!res.ok) {
+    let res: Response | null = null;
+    for (let hop = 0; hop <= 2; hop++) {
+      res = await fetch(currentUrl, {
+        signal: controller.signal,
+        redirect: "manual",
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location || hop === 2) {
+          throw new VtonProviderError(
+            `Blocked redirect while retrieving ${label}.`,
+            "INVALID_INPUT",
+            400
+          );
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        const redirectCheck = validateTrustedVtonFetchUrl(nextUrl);
+        if (!redirectCheck.ok) {
+          throw new VtonProviderError(
+            `Disallowed redirect host for ${label}.`,
+            "INVALID_INPUT",
+            400
+          );
+        }
+        currentUrl = redirectCheck.url;
+        continue;
+      }
+      break;
+    }
+
+    if (!res || !res.ok) {
       throw new VtonProviderError(
-        `Could not retrieve ${label} (HTTP ${res.status}).`,
+        `Could not retrieve ${label} (HTTP ${res?.status ?? 0}).`,
         "INVALID_INPUT",
         400
       );
     }
+    const contentLength = Number(res.headers.get("content-length") || "0");
+    if (contentLength > VTON_MAX_IMAGE_BYTES) {
+      throw new VtonProviderError(`${label} exceeds maximum allowed size.`, "INVALID_INPUT", 413);
+    }
     const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > VTON_MAX_IMAGE_BYTES) {
+      throw new VtonProviderError(`${label} exceeds maximum allowed size.`, "INVALID_INPUT", 413);
+    }
     const valid = validateImageBuffer(buf, { requireDimensions: false });
     if (!valid.ok) {
       throw new VtonProviderError(`${label}: ${valid.error}`, "INVALID_INPUT", 400);
@@ -422,24 +654,65 @@ async function runFashnHuggingFaceTryOn(
       throw classifyGradioError(txt || `Stream failed with HTTP ${sseRes.status}`, sseRes.status);
     }
 
-    const sseText = await sseRes.text();
-    const lines = sseText.split(/\r?\n/);
-    let currentEvent = "";
-    let completeData: string | null = null;
-    let errorData: string | null = null;
+    // Stream SSE incrementally and stop immediately upon complete or error event
+    const sseState: {
+      currentEvent: string;
+      completeData: string | null;
+      errorData: string | null;
+    } = {
+      currentEvent: "",
+      completeData: null,
+      errorData: null,
+    };
 
-    for (const line of lines) {
+    const processLine = (line: string) => {
       if (line.startsWith("event:")) {
-        currentEvent = line.slice(6).trim();
+        sseState.currentEvent = line.slice(6).trim();
       } else if (line.startsWith("data:")) {
         const payload = line.slice(5).trim();
-        if (currentEvent === "complete") {
-          completeData = payload;
-        } else if (currentEvent === "error") {
-          errorData = payload;
+        if (sseState.currentEvent === "complete") {
+          sseState.completeData = payload;
+        } else if (sseState.currentEvent === "error") {
+          sseState.errorData = payload;
         }
       }
+    };
+
+    if (sseRes.body && typeof sseRes.body.getReader === "function") {
+      const reader = sseRes.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split(/\r?\n/);
+          buffer = parts.pop() || "";
+          for (const line of parts) {
+            processLine(line);
+            if (sseState.completeData !== null || sseState.errorData !== null) {
+              await reader.cancel().catch(() => {});
+              break;
+            }
+          }
+          if (sseState.completeData !== null || sseState.errorData !== null) break;
+        }
+        if (buffer && sseState.completeData === null && sseState.errorData === null) {
+          processLine(buffer);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    } else {
+      const sseText = await sseRes.text();
+      for (const line of sseText.split(/\r?\n/)) {
+        processLine(line);
+      }
     }
+
+    const completeData = sseState.completeData;
+    const errorData = sseState.errorData;
 
     if (errorData !== null) {
       let msg = errorData;
@@ -472,11 +745,11 @@ async function runFashnHuggingFaceTryOn(
 
     const parsedOut = JSON.parse(completeData) as Array<{ url?: string; path?: string } | null>;
     const firstFile = parsedOut?.[0];
-    const remoteFileUrl =
+    const rawRemoteFileUrl =
       firstFile?.url ||
       (firstFile?.path ? `${spaceBase}/gradio_api/file=${firstFile.path}` : "");
 
-    if (!remoteFileUrl) {
+    if (!rawRemoteFileUrl) {
       throw new VtonProviderError(
         "Missing generated image reference in FASHN VTON output.",
         "INFERENCE_FAILED",
@@ -484,12 +757,28 @@ async function runFashnHuggingFaceTryOn(
       );
     }
 
-    // Immediate binary fetch before temporary Gradio file cache expires
+    // Strict origin, scheme, port, credential, and Gradio file-path check before
+    // sending HF_TOKEN authorization headers.
+    const remoteFileUrl = validateGradioOutputUrl(rawRemoteFileUrl, spaceBase);
+
+    // Immediate binary fetch before temporary Gradio file cache expires; never follow redirects.
     const imgRes = await fetch(remoteFileUrl, {
       headers: authHeaders,
       signal: sseController.signal,
+      redirect: "manual",
     });
+
+    if (imgRes.status >= 300 && imgRes.status < 400) {
+      await imgRes.body?.cancel().catch(() => {});
+      throw new VtonProviderError(
+        "Generated output download attempted an unexpected redirect.",
+        "INFERENCE_FAILED",
+        502
+      );
+    }
+
     if (!imgRes.ok) {
+      await imgRes.body?.cancel().catch(() => {});
       throw new VtonProviderError(
         `Could not download generated output image from Space (HTTP ${imgRes.status}).`,
         "INFERENCE_FAILED",
@@ -497,11 +786,28 @@ async function runFashnHuggingFaceTryOn(
       );
     }
 
-    const outputBuffer = Buffer.from(await imgRes.arrayBuffer());
+    validateOutputContentType(imgRes.headers.get("content-type"));
+
+    const outputBuffer = await readResponseBytesWithLimit(
+      imgRes,
+      VTON_MAX_IMAGE_BYTES,
+      "generated try-on image"
+    );
     const validOutput = validateImageBuffer(outputBuffer, { requireDimensions: false, minDimension: 64 });
     if (!validOutput.ok) {
       throw new VtonProviderError(
         "Generated try-on image failed output format verification.",
+        "INFERENCE_FAILED",
+        502
+      );
+    }
+
+    // Strict SHA-256 non-echo verification: reject unchanged person input returned as output
+    const personHash = crypto.createHash("sha256").update(personBin.buffer).digest("hex");
+    const outputHash = crypto.createHash("sha256").update(outputBuffer).digest("hex");
+    if (personHash === outputHash) {
+      throw new VtonProviderError(
+        "FASHN VTON returned an unchanged copy of the input image. Your daily quota was NOT deducted.",
         "INFERENCE_FAILED",
         502
       );

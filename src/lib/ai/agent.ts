@@ -14,7 +14,12 @@ import {
   type ToolExecutionRegistry,
 } from "@/lib/ai/tools";
 import { queryCatalogProducts } from "@/lib/catalog/repository";
-import { getCandidateGroqModels, isGroqModelNotFoundError } from "@/lib/ai/groq-client";
+import {
+  getCandidateGroqModels,
+  isGroqModelNotFoundError,
+  isGroqRateLimitError,
+  parseRetryAfterMs,
+} from "@/lib/ai/groq-client";
 import { sanitizeAiReply } from "@/lib/ai/text-sanitizer";
 import { classifyCustomerIntentWithHistory, handleDeterministicIntent } from "@/lib/ai/intent";
 import { formatPrice } from "@/lib/utils";
@@ -211,7 +216,18 @@ export async function runFashionAgent(
         );
         continue;
       }
-      console.warn("[ai-agent] LangGraph execution failed, falling back:", err);
+      if (isGroqRateLimitError(err)) {
+        const retryAfterMs = parseRetryAfterMs(err);
+        console.warn("[ai-agent] Groq model rate-limited (429), trying next free-tier model:", {
+          model: activeModel,
+          retryAfterSeconds: retryAfterMs !== null ? Math.ceil(retryAfterMs / 1000) : null,
+        });
+        continue;
+      }
+      console.warn(
+        "[ai-agent] LangGraph execution failed, falling back:",
+        err instanceof Error ? err.message : "unknown"
+      );
       break;
     }
   }

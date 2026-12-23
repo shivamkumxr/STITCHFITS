@@ -18,13 +18,21 @@ export async function GET(req: NextRequest) {
     const rawLimit = Number(req.nextUrl.searchParams.get("limit") || "6");
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 24) : 6;
 
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const hasAuthCookie = req.cookies
+      .getAll()
+      .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+
+    let userId: string | null = null;
+    if (hasAuthCookie) {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      userId = user?.id ?? null;
+    }
 
     const result = await getCatalogRecommendations({
-      userId: user?.id ?? null,
+      userId,
       baseProductId,
       gender,
       category,
@@ -33,7 +41,15 @@ export async function GET(req: NextRequest) {
       limit,
     });
 
-    return NextResponse.json(result);
+    const cacheHeader = userId
+      ? "private, no-store, max-age=0"
+      : "public, s-maxage=60, stale-while-revalidate=300";
+
+    return NextResponse.json(result, {
+      headers: {
+        "Cache-Control": cacheHeader,
+      },
+    });
   } catch (err) {
     console.error("Recommendations API error:", err);
     return NextResponse.json(

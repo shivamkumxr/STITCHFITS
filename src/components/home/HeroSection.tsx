@@ -70,7 +70,10 @@ export function HeroSection() {
   const handlePointerUp = (e: React.PointerEvent) => {
     if (pointerStartX.current === null) return;
     const delta = e.clientX - pointerStartX.current;
-    if (Math.abs(delta) > 50) delta < 0 ? next() : prev();
+    if (Math.abs(delta) > 50) {
+      if (delta < 0) next();
+      else prev();
+    }
     pointerStartX.current = null;
   };
 
@@ -85,7 +88,7 @@ export function HeroSection() {
     >
       {/* Slide track */}
       <div
-        className="flex h-[85vh] min-h-[600px] max-h-[900px]"
+        className="flex h-[68svh] min-h-[420px] sm:h-[82vh] sm:min-h-[560px] max-h-[860px]"
         style={{
           transform: `translateX(-${active * 100}%)`,
           transition: reducedMotion ? "none" : "transform 500ms ease-in-out",
@@ -103,8 +106,9 @@ export function HeroSection() {
               alt={slide.headline.replace("\n", " ")}
               fill
               priority={slide.id === "slide-1"}
-              quality={90}
-              className="object-cover object-center"
+              loading={slide.id === "slide-1" ? "eager" : "lazy"}
+              quality={80}
+              className="object-cover object-top sm:object-center"
               sizes="100vw"
               draggable={false}
             />
@@ -113,7 +117,7 @@ export function HeroSection() {
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  "linear-gradient(to top, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.20) 45%, transparent 72%)",
+                  "linear-gradient(to top, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.36) 52%, transparent 80%)",
               }}
             />
             {/* Slide content */}

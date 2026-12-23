@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import Groq from "groq-sdk";
 import { createGroqCompletionWithFallback } from "@/lib/ai/groq-client";
+import { getSafeErrorLogFields } from "@/lib/ai/error-log";
 import { queryCatalogProducts } from "@/lib/catalog/repository";
 import { checkAiRateLimit, createRateLimitErrorResponse } from "@/lib/rate-limit";
 import { logAiUsage } from "@/lib/ai/usage-logger";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const startMs = Date.now();
-  let model = process.env.NEXT_PUBLIC_GROQ_MODEL || "llama-3.3-70b-versatile";
+  let model = process.env.NEXT_PUBLIC_GROQ_MODEL || "openai/gpt-oss-120b";
 
   try {
     const rateLimit = await checkAiRateLimit(req, "ai_search");
@@ -108,7 +109,11 @@ Extract search filters from the user query. Output strictly JSON with these keys
           usedGroq = true;
         }
       } catch (err) {
-        console.warn("Groq AI search parsing failed or timed out, using regex fallback:", err);
+        console.warn("[ai-search] Groq parsing failed or timed out, using regex fallback:", {
+          endpoint: "/api/ai-search",
+          model,
+          ...getSafeErrorLogFields(err),
+        });
       } finally {
         clearTimeout(timeoutId);
       }
@@ -181,7 +186,7 @@ Extract search filters from the user query. Output strictly JSON with these keys
       aiFilters,
     });
   } catch (err) {
-    console.error("AI search route error:", err);
+    console.error("[ai-search] API error:", getSafeErrorLogFields(err));
     await logAiUsage({
       endpoint: "/api/ai-search",
       model,

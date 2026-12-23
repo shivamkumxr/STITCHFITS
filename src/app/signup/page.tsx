@@ -1,21 +1,16 @@
 "use client";
 
-import { useState, Suspense, useTransition } from "react";
+import { useState, useEffect, Suspense, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, ChevronLeft } from "lucide-react";
-import { signUpWithEmailPassword, loginWithGoogle } from "@/server/actions/auth";
-
-function isNextRedirectError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest?: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
+import {
+  signUpWithEmailPassword,
+  loginWithGoogle,
+  resendConfirmationEmail,
+} from "@/server/actions/auth";
+import { isNextRedirectError } from "@/lib/utils";
 
 type Step = "email" | "name" | "password";
 
@@ -27,10 +22,33 @@ function SignupForm() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
+
+  const handleResend = async () => {
+    if (resendCooldown > 0 || !email.trim()) return;
+    setResendStatus(null);
+    const fd = new FormData();
+    fd.set("email", email.trim());
+    const res = await resendConfirmationEmail(fd);
+    if (res?.error) {
+      setResendStatus(res.error);
+    } else {
+      setResendStatus(res?.message || "Verification email resent.");
+      setResendCooldown(60);
+    }
+  };
 
   const handleEmailContinue = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,12 +77,17 @@ function SignupForm() {
       setError("Password must be at least 6 characters.");
       return;
     }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     setError(null);
     setIsLoading(true);
 
     const formData = new FormData();
     formData.set("email", email);
     formData.set("password", password);
+    formData.set("confirmPassword", confirmPassword);
     formData.set("fullName", fullName);
     formData.set("next", next);
 
@@ -75,8 +98,9 @@ function SignupForm() {
       } else if (result && "success" in result && result.success) {
         setSuccess(
           result.message ||
-            "Account created! Please sign in with your email and password."
+          "We sent a verification link to your email address. Please confirm your email to sign in."
         );
+        setResendCooldown(60);
       }
     } catch (err) {
       if (!isNextRedirectError(err)) {
@@ -111,14 +135,30 @@ function SignupForm() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <p className="text-[#F0EBE1] text-sm">{success}</p>
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-2 px-6 py-3 bg-[#F0EBE1] text-[#080808] rounded-full text-xs font-semibold tracking-[0.15em] hover:bg-white transition-colors"
-        >
-          SIGN IN
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        <p className="text-[#F0EBE1] text-sm leading-relaxed">{success}</p>
+        <p className="text-[#A09B96] text-xs">{email}</p>
+        {resendStatus && (
+          <p className="text-[#C9A84C] text-[11px] leading-relaxed">{resendStatus}</p>
+        )}
+        <div className="flex flex-col items-center gap-3 pt-1">
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-[#F0EBE1] text-[#080808] rounded-full text-xs font-semibold tracking-[0.15em] hover:bg-white transition-colors"
+          >
+            SIGN IN
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={resendCooldown > 0}
+            className="text-[11px] text-[#A09B96] underline underline-offset-2 hover:text-[#F0EBE1] disabled:opacity-50"
+          >
+            {resendCooldown > 0
+              ? `Resend verification email in ${resendCooldown}s`
+              : "Resend verification email"}
+          </button>
+        </div>
       </div>
     );
   }
@@ -132,12 +172,12 @@ function SignupForm() {
           </p>
 
           <div
-            className={`border-b pb-2 transition-colors ${
-              error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
-            }`}
+            className={`border-b pb-2 transition-colors ${error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
           >
             <input
               id="signup-email"
+              name="email"
               type="email"
               autoComplete="email"
               required
@@ -199,19 +239,18 @@ function SignupForm() {
           </p>
 
           <div
-            className={`border-b pb-2 transition-colors ${
-              error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
-            }`}
+            className={`border-b pb-2 transition-colors ${error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
           >
             <input
               id="signup-name"
+              name="fullName"
               type="text"
               autoComplete="name"
               required
               value={fullName}
               onChange={(e) => { setFullName(e.target.value); setError(null); }}
               placeholder="Riya Sharma"
-              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               className="w-full bg-transparent text-[#F0EBE1] text-base py-1 outline-none placeholder:text-[#333] caret-[#C9A84C]"
             />
@@ -235,7 +274,12 @@ function SignupForm() {
         <form onSubmit={handlePasswordSubmit} className="flex flex-col flex-1">
           <button
             type="button"
-            onClick={() => { setStep("name"); setError(null); setPassword(""); }}
+            onClick={() => {
+              setStep("name");
+              setError(null);
+              setPassword("");
+              setConfirmPassword("");
+            }}
             className="flex items-center gap-1.5 text-[#4A4540] text-[11px] hover:text-[#F0EBE1] transition-colors mb-5 -ml-0.5 self-start"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -247,12 +291,12 @@ function SignupForm() {
           </p>
 
           <div
-            className={`border-b pb-2 transition-colors ${
-              error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
-            }`}
+            className={`border-b pb-2 transition-colors ${error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
           >
             <input
               id="signup-password"
+              name="password"
               type="password"
               autoComplete="new-password"
               required
@@ -260,8 +304,31 @@ function SignupForm() {
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(null); }}
               placeholder="Min. 6 characters"
-              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
+              className="w-full bg-transparent text-[#F0EBE1] text-base py-1 outline-none placeholder:text-[#333] caret-[#C9A84C]"
+            />
+          </div>
+
+          <div
+            className={`mt-5 border-b pb-2 transition-colors ${error ? "border-red-500" : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
+          >
+            <label
+              htmlFor="signup-confirm-password"
+              className="text-[#9E9891] text-[10px] font-medium tracking-[0.15em] uppercase block mb-2"
+            >
+              Confirm Password
+            </label>
+            <input
+              id="signup-confirm-password"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => { setConfirmPassword(e.target.value); setError(null); }}
+              placeholder="Re-enter password"
               className="w-full bg-transparent text-[#F0EBE1] text-base py-1 outline-none placeholder:text-[#333] caret-[#C9A84C]"
             />
           </div>

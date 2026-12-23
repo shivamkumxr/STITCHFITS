@@ -3,7 +3,7 @@ import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { SupportAssistantWidget } from "@/components/assistant/SupportAssistantWidget";
+import { SupportAssistantLoader } from "@/components/assistant/SupportAssistantLoader";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -38,7 +38,7 @@ export default function RootLayout({
       <body className="min-h-screen w-full flex flex-col bg-[#FAFAF8] text-[#141414] antialiased">
         <Navbar />
         <main className="flex-1">{children}</main>
-        <SupportAssistantWidget />
+        <SupportAssistantLoader />
         <Footer />
       </body>
     </html>

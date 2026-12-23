@@ -167,11 +167,15 @@ export async function queryCatalogProducts(
           true
         );
 
-        return {
+        const result = {
           products: filtered.slice(offset, offset + limit),
           total: filtered.length,
-          source: "supabase",
+          source: "supabase" as const,
         };
+        if (cacheKey) {
+          await setCachedPublicJson(cacheKey, result, CACHE_TTLS.PRODUCT_LIST_SECONDS);
+        }
+        return result;
       }
     }
 

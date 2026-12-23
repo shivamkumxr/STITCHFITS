@@ -13,6 +13,26 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
+ * Trims an environment variable value and strips surrounding single/double quotes.
+ */
+export function cleanEnv(value?: string): string {
+  return (value?.trim() || "").replace(/^["']|["']$/g, "").trim();
+}
+
+/**
+ * Detects Next.js App Router NEXT_REDIRECT control-flow errors thrown by redirect().
+ */
+export function isNextRedirectError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "digest" in err &&
+    typeof (err as { digest?: unknown }).digest === "string" &&
+    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+  );
+}
+
+/**
  * Formats price in paise to INR currency string.
  * Example: 249000 -> "₹2,490"
  */
@@ -52,10 +72,17 @@ export function getSafeExternalUrl(url?: string | null): string | null {
  */
 export function getSafeRedirectUrl(next?: string | null, fallback = "/"): string {
   if (!next) return fallback;
+  const trimmed = next.trim();
+  if (!trimmed) return fallback;
   try {
     const dummyBase = "http://localhost";
-    const parsed = new URL(next, dummyBase);
-    if (parsed.origin !== dummyBase || next.includes("\\") || next.startsWith("//")) {
+    const parsed = new URL(trimmed, dummyBase);
+    if (
+      parsed.origin !== dummyBase ||
+      trimmed.includes("\\") ||
+      trimmed.startsWith("//") ||
+      parsed.pathname.startsWith("//")
+    ) {
       return fallback;
     }
     return parsed.pathname + parsed.search + parsed.hash;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { MapPin, Loader2 } from "lucide-react";
 
 // Simulated delivery logic using Indian pincode ranges
@@ -33,34 +33,57 @@ function estimateDelivery(pincode: string): {
 
 const LAST_PIN_KEY = "sf_last_pincode";
 
+function subscribeSavedPincode(onStoreChange: () => void) {
+  const handler = (e: StorageEvent) => {
+    if (e.key === LAST_PIN_KEY) onStoreChange();
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
+}
+
+function getSavedPincodeSnapshot(): string {
+  try {
+    const saved = localStorage.getItem(LAST_PIN_KEY);
+    return saved && /^\d{6}$/.test(saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
+function getSavedPincodeServerSnapshot(): string {
+  return "";
+}
+
 export function PincodeEstimator() {
-  const [pincode, setPincode] = useState("");
-  const [result, setResult] = useState<ReturnType<typeof estimateDelivery> | null>(null);
+  const savedPincode = useSyncExternalStore(
+    subscribeSavedPincode,
+    getSavedPincodeSnapshot,
+    getSavedPincodeServerSnapshot
+  );
+  const [draftPincode, setDraftPincode] = useState<string | null>(null);
+  const [manualResult, setManualResult] = useState<
+    ReturnType<typeof estimateDelivery> | null | undefined
+  >(undefined);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Restore last checked pincode on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(LAST_PIN_KEY);
-      if (saved && /^\d{6}$/.test(saved)) {
-        setPincode(saved);
-        setResult(estimateDelivery(saved));
-      }
-    } catch {
-      // localStorage may be blocked
-    }
-  }, []);
+  const pincode = draftPincode ?? savedPincode;
+  const result =
+    manualResult !== undefined
+      ? manualResult
+      : savedPincode
+        ? estimateDelivery(savedPincode)
+        : null;
 
   const handleCheck = () => {
     if (!/^\d{6}$/.test(pincode)) {
-      setResult({ available: false, days: "", message: "Please enter a valid 6-digit pincode." });
+      setManualResult({ available: false, days: "", message: "Please enter a valid 6-digit pincode." });
       return;
     }
     setIsLoading(true);
     // Simulate async network request
     setTimeout(() => {
       const res = estimateDelivery(pincode);
-      setResult(res);
+      setManualResult(res);
       try { localStorage.setItem(LAST_PIN_KEY, pincode); } catch { /* ok */ }
       setIsLoading(false);
     }, 600);
@@ -88,8 +111,8 @@ export function PincodeEstimator() {
             value={pincode}
             onChange={(e) => {
               const val = e.target.value.replace(/\D/g, "").slice(0, 6);
-              setPincode(val);
-              setResult(null);
+              setDraftPincode(val);
+              setManualResult(null);
             }}
             onKeyDown={handleKeyDown}
             placeholder="Enter pincode"

@@ -35,6 +35,7 @@ export function CardImageSwap({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   // Desktop hover smoothly crossfades to the 2nd image (index 1)
@@ -47,6 +48,7 @@ export function CardImageSwap({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (!hasMultiple) return;
+    setHasInteracted(true);
     touchStartX.current = e.touches[0].clientX;
   };
 
@@ -71,14 +73,21 @@ export function CardImageSwap({
       className={`group relative ${aspectRatio} w-full overflow-hidden ${
         lookMode ? "bg-[#141414]" : "bg-[#F4F2EE]"
       } ${className}`}
-      onMouseEnter={() => hasMultiple && setIsHovered(true)}
+      onMouseEnter={() => {
+        if (hasMultiple) {
+          setHasInteracted(true);
+          setIsHovered(true);
+        }
+      }}
       onMouseLeave={() => hasMultiple && setIsHovered(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Images with 250ms crossfade transition */}
+      {/* Mount only active image until user interacts (avoids downloading 2-6x hidden images on initial load) */}
       {displayImages.map((imgUrl, idx) => {
         const isVisible = idx === currentIndex;
+        const shouldMount = isVisible || (hasInteracted && idx === (currentIndex === 0 ? 1 : currentIndex));
+        if (!shouldMount) return null;
 
         return (
           <div
@@ -89,18 +98,11 @@ export function CardImageSwap({
           >
             {lookMode ? (
               <>
-                {/* Blurred ambient duplicate fill */}
-                <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                  <Image
-                    src={imgUrl}
-                    alt=""
-                    fill
-                    aria-hidden="true"
-                    sizes={sizes}
-                    className="object-cover object-center scale-110 blur-[20px] brightness-75"
-                  />
-                  <div className="absolute inset-0 bg-black/25" aria-hidden="true" />
-                </div>
+                {/* Subtle CSS ambient backdrop without duplicating a second Image request */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-b from-[#2A2622] via-[#1C1A18] to-[#141414] pointer-events-none"
+                />
 
                 {/* Sharp uncropped full model look */}
                 <Image
@@ -119,7 +121,7 @@ export function CardImageSwap({
                 fill
                 sizes={sizes}
                 priority={priority && idx === 0}
-                className="object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
+                className="object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
               />
             )}
           </div>

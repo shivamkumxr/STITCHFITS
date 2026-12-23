@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense, useTransition } from "react";
+import { useState, useEffect, Suspense, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -8,35 +8,63 @@ import { ArrowRight, ChevronLeft } from "lucide-react";
 import {
   loginWithEmailPassword,
   loginWithGoogle,
+  resendConfirmationEmail,
 } from "@/server/actions/auth";
-
-function isNextRedirectError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err &&
-    typeof (err as { digest?: unknown }).digest === "string" &&
-    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
+import { isNextRedirectError } from "@/lib/utils";
 
 type Step = "email" | "password";
+
+function mapLoginErrorParam(param: string | null): string | null {
+  if (!param) return null;
+  if (param === "oauth_failed") return "Failed to authenticate with Google. Please try again.";
+  if (param === "oauth_cancelled") return "Google sign-in was cancelled. You can try again or use email and password.";
+  if (param === "link_expired") return "This verification or recovery link has expired or is invalid. Please request a new link.";
+  if (param === "unverified") return "Please confirm your email address before accessing your account or Virtual Try-On.";
+  return param;
+}
 
 function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/";
   const errorParam = searchParams.get("error");
+  const verifiedParam = searchParams.get("verified") === "true";
+  const resetSuccess = searchParams.get("reset") === "success";
+
+  const statusNotice = verifiedParam
+    ? "Email confirmed! You can now sign in with your password."
+    : resetSuccess
+    ? "Password updated successfully. Please sign in with your new password."
+    : null;
 
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(
-    errorParam === "oauth_failed"
-      ? "Failed to authenticate with Google. Please try again."
-      : errorParam
-  );
+  const [error, setError] = useState<string | null>(mapLoginErrorParam(errorParam));
+  const [needsResend, setNeedsResend] = useState(errorParam === "unverified");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
+
+  const handleResendVerification = async () => {
+    if (resendCooldown > 0 || !email.trim()) return;
+    setResendNotice(null);
+    const fd = new FormData();
+    fd.set("email", email.trim());
+    const res = await resendConfirmationEmail(fd);
+    if (res?.error) {
+      setError(res.error);
+    } else {
+      setResendNotice(res?.message || "Verification email sent.");
+      setResendCooldown(60);
+    }
+  };
 
   const handleEmailContinue = (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +91,9 @@ function LoginForm() {
       const result = await loginWithEmailPassword(formData);
       if (result && "error" in result && result.error) {
         setError(result.error);
+        if ("code" in result && result.code === "email_unconfirmed") {
+          setNeedsResend(true);
+        }
       }
     } catch (err) {
       if (!isNextRedirectError(err)) {
@@ -91,6 +122,16 @@ function LoginForm() {
 
   return (
     <div className="flex flex-col flex-1">
+      {statusNotice && (
+        <div className="mb-5 p-3 rounded-xl border border-[#2A2A2A] bg-[#0C0C0C] text-[#F0EBE1] text-xs leading-relaxed">
+          {statusNotice}
+        </div>
+      )}
+      {resendNotice && (
+        <div className="mb-5 p-3 rounded-xl border border-[#2A2A2A] bg-[#0C0C0C] text-[#C9A84C] text-xs leading-relaxed">
+          {resendNotice}
+        </div>
+      )}
       {step === "email" ? (
         <form onSubmit={handleEmailContinue} className="flex flex-col flex-1">
           <p className="text-[#9E9891] text-[10px] font-medium tracking-[0.15em] uppercase mb-5">
@@ -98,14 +139,14 @@ function LoginForm() {
           </p>
 
           <div
-            className={`border-b pb-2 transition-colors ${
-              error
-                ? "border-red-500"
-                : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
-            }`}
+            className={`border-b pb-2 transition-colors ${error
+              ? "border-red-500"
+              : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
           >
             <input
               id="login-email"
+              name="email"
               type="email"
               autoComplete="email"
               required
@@ -120,7 +161,21 @@ function LoginForm() {
           </div>
 
           {error && (
-            <p className="text-red-400 text-[11px] mt-2 leading-relaxed">{error}</p>
+            <div className="mt-2 space-y-2">
+              <p className="text-red-400 text-[11px] leading-relaxed">{error}</p>
+              {needsResend && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendCooldown > 0}
+                  className="text-[11px] text-[#C9A84C] underline underline-offset-2 hover:text-[#F0EBE1] disabled:opacity-50"
+                >
+                  {resendCooldown > 0
+                    ? `Resend verification email in ${resendCooldown}s`
+                    : "Resend verification email"}
+                </button>
+              )}
+            </div>
           )}
 
           <div className="mt-8 space-y-3">
@@ -176,14 +231,14 @@ function LoginForm() {
           </p>
 
           <div
-            className={`border-b pb-2 transition-colors ${
-              error
-                ? "border-red-500"
-                : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
-            }`}
+            className={`border-b pb-2 transition-colors ${error
+              ? "border-red-500"
+              : "border-[#2A2A2A] focus-within:border-[#F0EBE1]"
+              }`}
           >
             <input
               id="login-password"
+              name="password"
               type="password"
               autoComplete="current-password"
               required
@@ -193,14 +248,27 @@ function LoginForm() {
                 setError(null);
               }}
               placeholder="••••••••"
-              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               className="w-full bg-transparent text-[#F0EBE1] text-base py-1 outline-none placeholder:text-[#333] caret-[#C9A84C]"
             />
           </div>
 
           {error && (
-            <p className="text-red-400 text-[11px] mt-2 leading-relaxed">{error}</p>
+            <div className="mt-2 space-y-2">
+              <p className="text-red-400 text-[11px] leading-relaxed">{error}</p>
+              {needsResend && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendCooldown > 0}
+                  className="text-[11px] text-[#C9A84C] underline underline-offset-2 hover:text-[#F0EBE1] disabled:opacity-50"
+                >
+                  {resendCooldown > 0
+                    ? `Resend verification email in ${resendCooldown}s`
+                    : "Resend verification email"}
+                </button>
+              )}
+            </div>
           )}
 
           <div className="mt-3 flex justify-end">

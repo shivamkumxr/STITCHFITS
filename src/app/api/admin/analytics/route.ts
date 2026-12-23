@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth/require-admin";
+import { getAdminVtonAggregateCounts } from "@/lib/admin/vton-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,7 @@ export async function GET() {
       { count: activeProducts },
       { count: views7d },
       { count: affiliateClicks7d },
-      { count: vtonTotal },
-      { count: vtonCompleted },
+      vtonCounts,
       { count: aiRequests7d },
       { data: categoryRows },
     ] = await Promise.all([
@@ -24,7 +24,8 @@ export async function GET() {
       guard.supabase
         .from("products")
         .select("*", { count: "exact", head: true })
-        .eq("is_available", true),
+        .eq("is_available", true)
+        .eq("is_active", true),
       guard.supabase
         .from("product_events")
         .select("*", { count: "exact", head: true })
@@ -35,16 +36,17 @@ export async function GET() {
         .select("*", { count: "exact", head: true })
         .eq("event_type", "affiliate_click")
         .gte("created_at", sevenDaysAgo),
-      guard.supabase.from("try_on_jobs").select("*", { count: "exact", head: true }),
-      guard.supabase
-        .from("try_on_jobs")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "completed"),
+      // Aggregate-only HEAD counts after explicit requireAdminApi() check (no row data or PII).
+      getAdminVtonAggregateCounts(),
       guard.supabase
         .from("ai_usage_logs")
         .select("*", { count: "exact", head: true })
         .gte("created_at", sevenDaysAgo),
-      guard.supabase.from("products").select("category").eq("is_available", true),
+      guard.supabase
+        .from("products")
+        .select("category")
+        .eq("is_available", true)
+        .eq("is_active", true),
     ]);
 
     const categoryCounts: Record<string, number> = {};
@@ -58,13 +60,14 @@ export async function GET() {
       activeProducts: activeProducts ?? 0,
       views7d: views7d ?? 0,
       affiliateClicks7d: affiliateClicks7d ?? 0,
-      vtonTotal: vtonTotal ?? 0,
-      vtonCompleted: vtonCompleted ?? 0,
+      vtonTotal: vtonCounts.vtonTotal,
+      vtonCompleted: vtonCounts.vtonCompleted,
+      vtonMetricsAvailable: vtonCounts.metricsAvailable,
       aiRequests7d: aiRequests7d ?? 0,
       categoryCounts,
     });
   } catch (err) {
-    console.error("Admin analytics GET error:", err);
+    console.error("[admin/analytics] GET error:", err instanceof Error ? err.message : "unknown");
     return NextResponse.json({ error: "Failed to load analytics" }, { status: 500 });
   }
 }

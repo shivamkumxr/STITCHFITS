@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { cookies } from "next/headers";
 import { ArrowRight } from "lucide-react";
 import { HeroSection } from "@/components/home/HeroSection";
 import { ValuePropStrip } from "@/components/home/ValuePropStrip";
@@ -9,27 +10,86 @@ import { ShopTheLookSection } from "@/components/home/ShopTheLookSection";
 import { queryCatalogProducts, listCuratedLooks } from "@/lib/catalog/repository";
 import { getCatalogRecommendations } from "@/lib/recommendations/engine";
 import { createClient } from "@/lib/supabase/server";
+import type { Product } from "@/types";
+import type { CuratedLook } from "@/lib/data/looks-data";
 
 export const dynamic = "force-dynamic";
 
+function slimProductForHome(p: Product): Product {
+  const uniqueImages = p.image_urls.length > 0 ? p.image_urls.slice(0, 2) : p.images?.slice(0, 2) || [];
+  const primaryPlatform = p.availablePlatforms?.slice(0, 2) || [];
+  return {
+    id: p.id,
+    slug: p.slug ?? null,
+    title: p.title,
+    description: null,
+    brand: p.brand,
+    gender: p.gender,
+    category: p.category,
+    subcategory: p.subcategory ?? null,
+    occasion: p.occasion,
+    colors: p.colors.slice(0, 4),
+    sizes: [],
+    tags: [],
+    price: p.price,
+    mrp: p.mrp,
+    stock: p.stock,
+    is_available: p.is_available,
+    is_affiliate: p.is_affiliate,
+    affiliate_link: p.affiliate_link ?? null,
+    image_urls: uniqueImages,
+    images: [],
+    availablePlatforms: primaryPlatform,
+    platforms: [],
+    thumbnail_url: p.thumbnail_url || uniqueImages[0] || null,
+    popularity_score: p.popularity_score,
+    created_at: p.created_at,
+    updated_at: p.updated_at,
+  };
+}
+
+function slimLookForHome(look: CuratedLook): CuratedLook {
+  return {
+    ...look,
+    editorialNotes: "",
+    stylingTips: [],
+    tags: [],
+    images: (look.images && look.images.length > 0 ? look.images : [look.modelImage]).slice(0, 2),
+    items: look.items.map((item) => ({
+      label: item.label,
+      tag: item.tag,
+      product: slimProductForHome(item.product),
+    })),
+  };
+}
+
 export default async function HomePage() {
   let userId: string | null = null;
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    userId = user?.id ?? null;
-  } catch {
-    userId = null;
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+
+  if (hasAuthCookie) {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      userId = user?.id ?? null;
+    } catch {
+      userId = null;
+    }
   }
 
-  const [{ products: trendingProducts }, recs, looks] = await Promise.all([
+  const [{ products: trendingRaw }, recs, looksRaw] = await Promise.all([
     queryCatalogProducts({ sort: "popularity", limit: 24 }),
     getCatalogRecommendations({ userId, limit: 6 }),
     listCuratedLooks(),
   ]);
-  const curatedProducts = recs.products;
+  const trendingProducts = trendingRaw.map(slimProductForHome);
+  const curatedProducts = recs.products.map(slimProductForHome);
+  const looks = looksRaw.slice(0, 5).map(slimLookForHome);
 
   return (
     <div className="flex flex-col gap-12 sm:gap-16 pb-20">
@@ -96,9 +156,10 @@ export default async function HomePage() {
           {/* Right: Outfit Flatlay Visual */}
           <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-white shadow-sm">
             <Image
-              src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1000&q=85"
+              src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1000&q=80"
               alt="Flatlay of styled garments and accessories"
               fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover object-center"
             />
           </div>

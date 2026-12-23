@@ -1,7 +1,7 @@
-import { Redis } from "@upstash/redis";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { VTON_LIMITS } from "@/lib/constants";
 import { getSignedPrivateImageUrl, isCloudinaryConfigured } from "@/lib/cloudinary";
+import { getRedisClient } from "@/lib/cache";
 
 export interface StoredTryOnJobRecord {
   id: string;
@@ -31,25 +31,6 @@ export interface DailyVtonQuotaSnapshot {
   resetAt: string;
 }
 
-let cachedRedis: Redis | null | undefined;
-
-function cleanEnv(value?: string): string | undefined {
-  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
-  return cleaned || undefined;
-}
-
-function getRedisClient(): Redis | null {
-  if (cachedRedis !== undefined) return cachedRedis;
-  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
-  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
-  if (!url || !token || url.includes("placeholder") || token.includes("placeholder")) {
-    cachedRedis = null;
-    return null;
-  }
-  cachedRedis = new Redis({ url, token });
-  return cachedRedis;
-}
-
 function getTodayUtcWindow(): { dateKey: string; startIso: string; resetAt: string } {
   const now = new Date();
   const start = new Date(
@@ -74,7 +55,7 @@ export async function getUserDailyVtonQuota(
   let dbCompletedCount = 0;
 
   try {
-    const [{ data: profile }, { count: completedCount }, { count: usageTableCount }] =
+    const [{ data: profile, error: profileErr }, { count: completedCount, error: jobsErr }, { count: usageTableCount, error: usageErr }] =
       await Promise.all([
         supabase.from("profiles").select("tier").eq("id", userId).single(),
         supabase
@@ -90,12 +71,24 @@ export async function getUserDailyVtonQuota(
           .gte("created_at", startIso),
       ]);
 
+    if (profileErr && profileErr.code !== "PGRST116" && profileErr.code !== "PGRST205") {
+      console.warn("[vton/quota] Profile tier read warning:", { code: profileErr.code, message: profileErr.message });
+    }
+    if (jobsErr && jobsErr.code !== "PGRST205") {
+      console.warn("[vton/quota] Completed jobs count warning:", { code: jobsErr.code, message: jobsErr.message });
+    }
+    if (usageErr && usageErr.code !== "PGRST205") {
+      console.warn("[vton/quota] Usage count warning:", { code: usageErr.code, message: usageErr.message });
+    }
+
     if (profile?.tier === "pro") {
       tier = "pro";
     }
     dbCompletedCount = Math.max(completedCount ?? 0, usageTableCount ?? 0);
-  } catch {
-    // Graceful fallback when Supabase tables are not migrated yet
+  } catch (err) {
+    console.warn("[vton/quota] Quota lookup failed, falling back to cache:", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
   }
 
   let redisCount = 0;
@@ -124,22 +117,60 @@ export async function getUserDailyVtonQuota(
   };
 }
 
+export interface UsageAccountingResult {
+  counted: boolean;
+  alreadyCounted: boolean;
+  reason?: "redis_unconfigured" | "redis_error";
+}
+
 /**
- * Records a successful try-on generation toward the user's daily 20/day allowance.
- * Must NEVER be called for failed, blocked, timed-out, or quota-rejected requests.
+ * Records a successful try-on generation toward the user's daily allowance.
+ * When `jobId` is provided, uses an atomic per-job Redis `SET NX` dedupe marker so
+ * repeated or concurrent calls for the same job can increment the counter at most once.
+ * Must NEVER be called for failed, blocked, cancelled, timed-out, or quota-rejected requests.
  */
-export async function incrementDailySuccessfulVtonUsage(userId: string): Promise<void> {
+export async function incrementDailySuccessfulVtonUsage(
+  userId: string,
+  jobId?: string
+): Promise<UsageAccountingResult> {
   const { dateKey } = getTodayUtcWindow();
   const redis = getRedisClient();
-  if (!redis) return;
+  if (!redis) {
+    return { counted: false, alreadyCounted: false, reason: "redis_unconfigured" };
+  }
+
+  const countedKey = jobId
+    ? `stitchfits:vton:counted:${userId}:${jobId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80)}`
+    : null;
+  let acquiredDedupe = false;
+
   try {
-    const key = `stitchfits:vton:quota:${userId}:${dateKey}`;
-    const next = await redis.incr(key);
-    if (next === 1) {
-      await redis.expire(key, 60 * 60 * 36); // 36 hours cover any UTC boundary cleanly
+    if (countedKey) {
+      const claim = await redis.set(countedKey, "1", {
+        nx: true,
+        ex: 60 * 60 * 48, // 48h covers UTC day boundary + retries
+      });
+      if (claim !== "OK") {
+        return { counted: false, alreadyCounted: true };
+      }
+      acquiredDedupe = true;
     }
-  } catch {
-    // Non-blocking
+
+    const quotaKey = `stitchfits:vton:quota:${userId}:${dateKey}`;
+    const next = await redis.incr(quotaKey);
+    if (next === 1) {
+      await redis.expire(quotaKey, 60 * 60 * 36); // 36h covers any UTC boundary cleanly
+    }
+    return { counted: true, alreadyCounted: false };
+  } catch (err) {
+    if (acquiredDedupe && countedKey) {
+      await redis.del(countedKey).catch(() => {});
+    }
+    console.warn("[vton/quota] Redis usage accounting failed:", {
+      jobId: jobId ?? null,
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    return { counted: false, alreadyCounted: false, reason: "redis_error" };
   }
 }
 
@@ -230,17 +261,19 @@ export async function deleteTryOnJobFromCache(
 }
 
 function signStoredResultUrl(job: StoredTryOnJobRecord): StoredTryOnJobRecord {
-  if (job.status === "completed" && job.result_public_id && isCloudinaryConfigured()) {
-    try {
-      return {
-        ...job,
-        result_image_url: getSignedPrivateImageUrl(job.result_public_id, 3600),
-      };
-    } catch {
-      return job;
+  if (!isCloudinaryConfigured()) return job;
+  try {
+    const next: StoredTryOnJobRecord = { ...job };
+    if (job.status === "completed" && job.result_public_id) {
+      next.result_image_url = getSignedPrivateImageUrl(job.result_public_id, 3600);
     }
+    if (job.input_public_id) {
+      next.input_image_url = getSignedPrivateImageUrl(job.input_public_id, 3600);
+    }
+    return next;
+  } catch {
+    return job;
   }
-  return job;
 }
 
 export async function listUserTryOnHistory(

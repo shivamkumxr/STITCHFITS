@@ -127,7 +127,8 @@ function TryOnContent() {
                         src={imgUrl}
                         alt={prod.title}
                         fill
-                        className="object-cover object-top"
+                        sizes="96px"
+                        className="object-contain object-center p-0.5"
                       />
                     )}
                   </div>
@@ -169,6 +170,7 @@ function TryOnContent() {
                       src={look.modelImage}
                       alt={look.modelAlt}
                       fill
+                      sizes="96px"
                       className="object-cover object-top"
                     />
                   </div>

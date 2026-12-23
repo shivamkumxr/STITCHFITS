@@ -49,14 +49,22 @@ export async function GET(req: NextRequest) {
 
     const totalPages = Math.max(1, Math.ceil(result.total / limit));
 
-    return NextResponse.json({
-      products: result.products,
-      total: result.total,
-      page,
-      limit,
-      totalPages,
-      source: result.source,
-    });
+    return NextResponse.json(
+      {
+        products: result.products,
+        total: result.total,
+        page,
+        limit,
+        totalPages,
+        source: result.source,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          "X-Catalog-Source": result.source,
+        },
+      }
+    );
   } catch (err) {
     console.error("Search API error:", err);
     return NextResponse.json({ error: "Failed to search products" }, { status: 500 });

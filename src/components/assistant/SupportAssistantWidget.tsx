@@ -15,8 +15,8 @@ interface Message {
   products?: Product[];
 }
 
-export function SupportAssistantWidget() {
-  const [isOpen, setIsOpen] = useState(false);
+export function SupportAssistantWidget({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
@@ -54,7 +54,7 @@ export function SupportAssistantWidget() {
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch {}
+        } catch { }
       }
     };
   }, []);
@@ -204,22 +204,24 @@ export function SupportAssistantWidget() {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40">
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40">
       {/* Floating Toggle Button */}
       {!isOpen && (
         <button
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2 px-4 py-3 bg-[#141414] text-white text-xs font-medium rounded-full shadow-lg hover:bg-[#2A2A2A] transition-colors"
+          className="flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 bg-[#141414] text-white text-xs font-medium rounded-full shadow-lg hover:bg-[#2A2A2A] transition-colors"
           aria-label="Ask support"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>Ask support</span>
+          <span className="hidden sm:inline">Ask support</span>
+          <span className="sm:hidden">Help</span>
         </button>
       )}
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="w-[340px] sm:w-[380px] h-[500px] bg-white border border-[#E8E4DD] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="w-[calc(100vw-2rem)] max-w-[380px] h-[min(500px,78dvh)] bg-white border border-[#E8E4DD] rounded-2xl shadow-2xl flex flex-col overflow-hidden">
           {/* Header */}
           <div className="p-4 bg-[#141414] text-white flex items-center justify-between">
             <div>
@@ -274,11 +276,10 @@ export function SupportAssistantWidget() {
                 className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"} gap-2`}
               >
                 <div
-                  className={`max-w-[85%] px-3.5 py-2.5 rounded-xl text-xs leading-relaxed whitespace-pre-wrap ${
-                    m.role === "user"
-                      ? "bg-[#141414] text-white"
-                      : "bg-white border border-[#E8E4DD] text-[#141414]"
-                  }`}
+                  className={`max-w-[85%] px-3.5 py-2.5 rounded-xl text-xs leading-relaxed whitespace-pre-wrap ${m.role === "user"
+                    ? "bg-[#141414] text-white"
+                    : "bg-white border border-[#E8E4DD] text-[#141414]"
+                    }`}
                 >
                   {m.role === "assistant" ? sanitizeAiReply(m.content) : m.content}
                 </div>
@@ -298,7 +299,7 @@ export function SupportAssistantWidget() {
                             className="relative w-11 h-14 rounded-lg overflow-hidden bg-[#F4F2EE] flex-shrink-0"
                           >
                             {img && (
-                              <Image src={img} alt={prod.title} fill className="object-cover" />
+                              <Image src={img} alt={prod.title} fill sizes="44px" className="object-cover object-top" />
                             )}
                           </Link>
                           <div className="min-w-0 flex-1">
@@ -315,6 +316,7 @@ export function SupportAssistantWidget() {
                           {supportsVirtualTryOnCategory(prod.category) ? (
                             <Link
                               href={`/try-on?productId=${encodeURIComponent(prod.slug || prod.id)}`}
+                              prefetch={false}
                               className="px-2.5 py-1 rounded-lg border border-[#E8E4DD] hover:border-[#141414] text-[10px] font-medium text-[#141414] flex-shrink-0 transition-colors"
                             >
                               Try on
@@ -377,11 +379,10 @@ export function SupportAssistantWidget() {
             <button
               type="button"
               onClick={handleVoiceInput}
-              className={`p-2 rounded-full transition-colors ${
-                isListening
-                  ? "bg-red-500 text-white animate-pulse"
-                  : "bg-[#F4F2EE] text-[#736D66] hover:text-[#141414]"
-              }`}
+              className={`p-2 rounded-full transition-colors ${isListening
+                ? "bg-red-500 text-white animate-pulse"
+                : "bg-[#F4F2EE] text-[#736D66] hover:text-[#141414]"
+                }`}
               title="Speak message"
               aria-label="Speak message"
             >

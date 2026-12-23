@@ -17,8 +17,7 @@ import { StylistPillBar } from "@/components/product/StylistPillBar";
 import {
   recordProductView,
   recordProductSelection,
-  recordTimeSpent,
-} from "@/lib/user-tracker";
+} from "@/lib/tracking-client";
 import type { Product } from "@/types";
 
 interface ProductPageProps {
@@ -60,7 +59,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ productId: loaded.id, eventType: "view" }),
-            }).catch(() => {});
+            }).catch(() => { });
             setLoading(false);
             return;
           }
@@ -147,28 +146,27 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                   <button
                     key={idx}
                     onClick={() => setSelectedImage(url)}
-                    className={`relative w-16 h-20 rounded-xl overflow-hidden bg-[#F4F2EE] flex-shrink-0 border transition-colors ${
-                      selectedImage === url
-                        ? "border-[#141414] ring-1 ring-[#141414] shadow-sm"
-                        : "border-[#E8E4DD] opacity-80 hover:opacity-100 hover:border-[#A09B96]"
-                    }`}
+                    className={`relative w-16 h-20 rounded-xl overflow-hidden bg-[#F4F2EE] flex-shrink-0 border transition-colors ${selectedImage === url
+                      ? "border-[#141414] ring-1 ring-[#141414] shadow-sm"
+                      : "border-[#E8E4DD] opacity-80 hover:opacity-100 hover:border-[#A09B96]"
+                      }`}
                     aria-label={`View image ${idx + 1}`}
                   >
-                    <Image src={url} alt="" fill className="object-cover" />
+                    <Image src={url} alt="" fill sizes="64px" className="object-contain p-0.5" />
                   </button>
                 ))}
               </div>
             )}
 
             {/* Main hero image */}
-            <div className="relative w-full max-w-[460px] aspect-[3/4] rounded-2xl overflow-hidden bg-[#F4F2EE] border border-[#E8E4DD] shadow-sm">
+            <div className="relative w-full max-w-[460px] aspect-[3/4] rounded-2xl overflow-hidden bg-[#FAFAF8] border border-[#E8E4DD] shadow-sm">
               <Image
                 src={selectedImage || product.thumbnail_url || ""}
                 alt={product.title}
                 fill
                 priority
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 460px"
-                className="object-cover"
+                className="object-contain object-center"
               />
               {discount !== null && (
                 <span className="absolute top-3 left-3 bg-[#141414] text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">
@@ -247,11 +245,10 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
                       key={size}
                       type="button"
                       onClick={() => handleSizeSelect(size)}
-                      className={`min-w-[48px] h-11 px-4 rounded-xl text-xs font-medium transition-colors ${
-                        selectedSize === size
-                          ? "bg-[#141414] text-white shadow-sm"
-                          : "bg-white border border-[#E8E4DD] text-[#141414] hover:border-[#141414]"
-                      }`}
+                      className={`min-w-[48px] h-11 px-4 rounded-xl text-xs font-medium transition-colors ${selectedSize === size
+                        ? "bg-[#141414] text-white shadow-sm"
+                        : "bg-white border border-[#E8E4DD] text-[#141414] hover:border-[#141414]"
+                        }`}
                     >
                       {size}
                     </button>
@@ -285,6 +282,7 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
 
               <Link
                 href={`/try-on?productId=${encodeURIComponent(product.slug || product.id)}`}
+                prefetch={false}
                 className="w-full flex items-center justify-center gap-2 py-3 px-6 bg-white hover:bg-[#FAFAF8] border border-[#141414] text-[#141414] text-xs font-medium rounded-xl transition-colors"
               >
                 <Camera className="w-4 h-4" />
