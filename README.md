@@ -1,4 +1,4 @@
-# StitchFits
+# STITCHFITS
 
 **Style. Stitched Different.**
 
@@ -32,7 +32,7 @@ STITCHFITS brings catalogue discovery, conversational styling, and virtual try-o
 
 ---
 
-## Engineering Highlights
+## Key Features
 
 ### AI Fashion Assistant (`/api/assistant`, floating widget)
 - Single-intent conversational routing (greeting, product search, category search, size help, recommendations, wedding/festive styling, delivery/return policies, product details, virtual try-on).
@@ -224,9 +224,9 @@ npm run build                           # Optimized production build
 npm run start                           # Run built production server
 ```
 
-### 2. Configure environment
+---
 
-Copy `.env.example` to `.env.local` and fill in your keys (never commit `.env.local`).
+## Environment Variables
 
 All runtime variables below are derived from `.env.example`, `src/lib/validations/env.ts`, and direct `process.env.*` references in `src/`. Never put server-only secrets behind `NEXT_PUBLIC_*`.
 
@@ -253,7 +253,7 @@ All runtime variables below are derived from `.env.example`, `src/lib/validation
 
 > **Note:** In development, if `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, rate limiting runs in development bypass mode. In production (`NODE_ENV === "production"`), missing/placeholder Supabase, Groq, or Upstash credentials fail env validation and AI/try-on endpoints fail closed.
 
-</details>
+---
 
 ## User Guide
 
