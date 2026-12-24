@@ -32,8 +32,8 @@ pnpm-debug.log*
 # OS & Editor
 .DS_Store
 Thumbs.db
-.vercel
 .vercel/
 *.log
 
-.vercel
+# Supabase CLI local metadata
+supabase/.temp/
